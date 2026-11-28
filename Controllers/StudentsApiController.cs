@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 using SchoolManagement.Data;
 using SchoolManagement.Models;
 
@@ -7,6 +8,7 @@ namespace SchoolManagement.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize(Roles = "Admin,Principal")]
     public class StudentsApiController : ControllerBase
     {
         private readonly SchoolDbContext _context;
@@ -18,6 +20,7 @@ namespace SchoolManagement.Controllers
 
         // INSERT STUDENT
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(
             CreateStudentRequest request)
         {

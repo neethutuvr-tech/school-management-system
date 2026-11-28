@@ -12,8 +12,9 @@ public sealed class AiDeskController(SchoolDbContext db, IConfiguration configur
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         ViewBag.IsManager = User.IsInRole("Admin") || User.IsInRole("Principal");
-        ViewBag.IsConfigured = !string.IsNullOrWhiteSpace(configuration["OpenAI:ApiKey"] ?? configuration["OPENAI_API_KEY"]);
-        ViewBag.ChatModel = configuration["OpenAI:ChatModel"] ?? "gpt-4o-mini";
+        ViewBag.IsConfigured = AiProviderOptions.IsChatConfigured(configuration);
+        ViewBag.ChatProvider = AiProviderOptions.ChatProvider(configuration);
+        ViewBag.ChatModel = AiProviderOptions.ChatModel(configuration);
         ViewBag.Documents = await db.KnowledgeDocuments.AsNoTracking().OrderByDescending(x => x.UploadedAtUtc)
             .Select(x => new RagDocumentRow(x.KnowledgeDocumentId, x.Title, x.FileName, x.UploadedAtUtc, x.ChunkCount))
             .ToListAsync(cancellationToken);
