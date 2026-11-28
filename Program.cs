@@ -40,10 +40,17 @@ builder.Services.AddHttpClient<IRagService, OpenAiRagService>(client =>
 
 var app = builder.Build();
 
-// Roles are idempotent. Bootstrap an admin only when an operator supplies credentials
-// through BootstrapAdmin__Email and BootstrapAdmin__Password (never from source code).
+// Empty databases can be initialized from the complete EF model when explicitly enabled.
+// Existing databases are left untouched and should use the documented upgrade path.
 using (var scope = app.Services.CreateScope())
 {
+    var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+    var db = scope.ServiceProvider.GetRequiredService<SchoolDbContext>();
+    if (configuration.GetValue<bool>("Database:InitializeIfEmpty"))
+        await db.Database.EnsureCreatedAsync();
+
+    // Roles are idempotent. Bootstrap an admin only when an operator supplies credentials
+    // through BootstrapAdmin__Email and BootstrapAdmin__Password (never from source code).
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     foreach (var role in new[] { "Admin", "Principal", "Teacher", "Student" })
     {
@@ -89,10 +96,19 @@ else
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/uploads") && context.User.Identity?.IsAuthenticated != true)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+    await next();
+});
+app.UseStaticFiles();
 
 app.MapStaticAssets();
 app.MapControllerRoute(
