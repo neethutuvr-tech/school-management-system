@@ -1,0 +1,18 @@
+@model SchoolManagement.Models.Student
+@{
+    ViewData["Title"] = "Add student";
+}
+<div class="page-heading"><div><span class="eyebrow">STUDENT PROFILE</span><h1>Add student</h1><p>Admission numbers are checked for duplicates before a record is saved.</p></div></div>
+<section class="panel"><form asp-action="Create" method="post" enctype="multipart/form-data">
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <div class="form-grid">
+        <div><label asp-for="StudentName" class="form-label"></label><input asp-for="StudentName" class="form-control" /><span asp-validation-for="StudentName" class="text-danger"></span></div>
+        <div><label asp-for="AdmissionNumber" class="form-label"></label><input asp-for="AdmissionNumber" class="form-control" /><span asp-validation-for="AdmissionNumber" class="text-danger"></span></div>
+        <div><label asp-for="Age" class="form-label"></label><input asp-for="Age" type="number" min="1" max="120" class="form-control" /><span asp-validation-for="Age" class="text-danger"></span></div>
+        <div><label asp-for="Gender" class="form-label"></label><select asp-for="Gender" class="form-select"><option value="">Choose</option><option>Female</option><option>Male</option><option>Other</option></select></div>
+        <div><label asp-for="ClassId" class="form-label">Class / section</label><select asp-for="ClassId" asp-items="ViewBag.ClassId" class="form-select"><option value="">Choose class</option></select><span asp-validation-for="ClassId" class="text-danger"></span></div>
+        <div><label class="form-label" for="studentImage">Student photo · JPG, PNG or WebP, up to 4 MB</label><input id="studentImage" name="studentImage" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp" /></div>
+        <div class="form-actions"><a asp-action="Index" class="btn btn-light">Cancel</a><button class="btn btn-primary" type="submit">Save student</button></div>
+    </div>
+</form></section>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

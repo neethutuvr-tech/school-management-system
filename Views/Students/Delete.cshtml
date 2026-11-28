@@ -1,0 +1,6 @@
+@model SchoolManagement.Models.Student
+@{
+    ViewData["Title"] = "Archive student";
+}
+<div class="page-heading"><div><span class="eyebrow">STUDENT RECORD</span><h1>Archive student</h1><p>Archiving keeps attendance and marks available for future reports.</p></div></div>
+<section class="panel"><div class="report-summary"><div><h2>@Model.StudentName</h2><p>Admission number: @Model.AdmissionNumber</p><p>Current class: @(Model.Class is null ? "Not assigned" : $"{Model.Class.ClassName} · {Model.Class.Section}")</p></div>@if (!string.IsNullOrWhiteSpace(Model.ImagePath)) { <img class="img-preview" src="@Model.ImagePath" alt="Photo of @Model.StudentName" /> }</div><form asp-action="Delete" asp-route-id="@Model.StudentId" method="post" class="form-actions"><a asp-action="Index" class="btn btn-light">Cancel</a><button type="submit" class="btn btn-danger">Archive student</button></form></section>

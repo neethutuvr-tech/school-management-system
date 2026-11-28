@@ -1,0 +1,11 @@
+@model SchoolManagement.ViewModels.CreateStudentLoginViewModel
+@{
+    ViewData["Title"] = "Create student sign-in";
+}
+<div class="page-heading"><div><span class="eyebrow">STUDENT ACCESS</span><h1>Create sign-in</h1><p>The student will sign in with their admission number and initial password.</p></div></div>
+<section class="panel login-card"><form asp-action="CreateLogin" method="post"><input type="hidden" asp-for="StudentId" /><div asp-validation-summary="All" class="text-danger mb-3"></div>
+<div class="mb-3"><label class="form-label">Student</label><input class="form-control" value="@Model.StudentName" readonly /></div><div class="mb-3"><label class="form-label">Admission number / username</label><input class="form-control" value="@Model.AdmissionNumber" readonly /></div>
+<div class="mb-3"><label asp-for="Password" class="form-label">Initial password</label><input asp-for="Password" class="form-control" autocomplete="new-password" /><span asp-validation-for="Password" class="text-danger"></span><small class="form-text">12+ characters with upper-case, lower-case, number and symbol.</small></div>
+<div class="mb-3"><label asp-for="ConfirmPassword" class="form-label">Confirm password</label><input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" /><span asp-validation-for="ConfirmPassword" class="text-danger"></span></div>
+<div class="form-actions"><a asp-controller="Students" asp-action="Index" class="btn btn-light">Cancel</a><button class="btn btn-primary" type="submit">Create student sign-in</button></div></form></section>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

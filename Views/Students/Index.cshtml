@@ -1,0 +1,25 @@
+@model IEnumerable<SchoolManagement.Models.Student>
+@{
+    ViewData["Title"] = "Students";
+    var includeArchived = ViewBag.IncludeArchived as bool? ?? false;
+    var linkedStudentIds = ViewBag.LinkedStudentIds as HashSet<int> ?? new HashSet<int>();
+}
+<div class="page-heading"><div><span class="eyebrow">STUDENT DIRECTORY</span><h1>Students</h1><p>Manage profiles, admission numbers and current class placements.</p></div><a asp-action="Create" class="btn btn-primary">+ Add student</a></div>
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Student records</h2><p>Duplicate admission numbers are rejected. Archived student history is retained.</p></div></div>
+    <form asp-action="Index" method="get" class="register-filter">
+        <div><label class="form-label" for="student-search">Search</label><input id="student-search" name="searchString" value="@ViewBag.SearchString" class="form-control" placeholder="Name or admission number" /></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="include-archived" name="includeArchived" value="true" checked="@(includeArchived ? "checked" : null)" /><label class="form-check-label" for="include-archived">Include archived</label></div>
+        <button class="btn btn-outline-primary" type="submit">Search</button>
+        <a asp-action="Index" class="btn btn-light">Clear</a>
+    </form>
+    <div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Photo</th><th>Student</th><th>Admission number</th><th>Age</th><th>Gender</th><th>Class</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+    @foreach (var student in Model)
+    {
+        <tr><td>@if (!string.IsNullOrWhiteSpace(student.ImagePath)) { <img class="img-thumb" src="@student.ImagePath" alt="Photo of @student.StudentName" /> } else { <span class="img-thumb">◎</span> }</td><td><strong>@student.StudentName</strong></td><td>@student.AdmissionNumber</td><td>@student.Age</td><td>@student.Gender</td><td>@(student.Class is null ? "Not assigned" : $"{student.Class.ClassName} · {student.Class.Section}")</td><td><span class="status-pill @(student.IsActive ? "status-on" : "status-off")">@(student.IsActive ? "Active" : "Archived")</span></td><td class="text-nowrap"><a asp-action="Details" asp-route-id="@student.StudentId" class="btn btn-sm btn-outline-secondary">View</a> <a asp-action="Edit" asp-route-id="@student.StudentId" class="btn btn-sm btn-outline-primary">Edit</a> @if (student.IsActive) { if (!linkedStudentIds.Contains(student.StudentId)) { <a asp-action="CreateLogin" asp-route-id="@student.StudentId" class="btn btn-sm btn-outline-success">Create login</a> } <a asp-action="Delete" asp-route-id="@student.StudentId" class="btn btn-sm btn-outline-danger">Archive</a> } else { <form asp-action="Restore" method="post" class="d-inline"><input type="hidden" name="id" value="@student.StudentId" /><button class="btn btn-sm btn-outline-success" type="submit">Restore</button></form> }</td></tr>
+    }
+    </tbody></table></div>
+    @if (!Model.Any()) { <div class="empty-state">No matching students were found.</div> }
+</section>

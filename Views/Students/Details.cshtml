@@ -1,0 +1,39 @@
+﻿@model SchoolManagement.Models.Student
+
+@{
+    ViewData["Title"] = "Student Details";
+}
+
+<div class="container mt-4">
+
+    <h2>Student Details</h2>
+
+    <div class="card shadow p-4 mt-3">
+
+        <h4>@Model.StudentName</h4>
+
+        <hr />
+
+        <p><strong>Student ID:</strong> @Model.StudentId</p>
+        <p><strong>Admission Number:</strong> @Model.AdmissionNumber</p>
+        <p><strong>Age:</strong> @Model.Age</p>
+        <p><strong>Gender:</strong> @Model.Gender</p>
+        <p>
+            <strong>Class:</strong>
+            @(Model.Class?.ClassName ?? "Not assigned")
+        </p>
+        <p>
+            <strong>Section:</strong>
+            @(Model.Class?.Section ?? "Not assigned")
+        </p>
+
+        <a asp-action="Edit"
+           asp-route-id="@Model.StudentId"
+           class="btn btn-warning">Edit</a>
+
+        <a asp-action="Index"
+           class="btn btn-secondary">Back</a>
+
+    </div>
+
+</div>
