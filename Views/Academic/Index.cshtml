@@ -1,0 +1,75 @@
+@model SchoolManagement.ViewModels.AcademicOperationsViewModel
+@{
+    ViewData["Title"] = "Academic records";
+}
+
+<div class="page-heading">
+    <div><span class="eyebrow">ACADEMIC STRUCTURE</span><h1>Years & enrollments</h1><p>Keep each year's roster connected to attendance and marks, so class moves never erase student history.</p></div>
+    <div class="metric-chip"><strong>@Model.ActiveEnrollmentCount</strong><span>active enrollments</span></div>
+</div>
+
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+
+<div class="operations-grid">
+    <section class="panel">
+        <div class="panel-heading"><div><h2>Academic years</h2><p>Only one year should be active for current enrollment workflows.</p></div></div>
+        <form asp-action="CreateYear" class="form-grid">
+            <div><label class="form-label" for="year-name">Year label</label><input class="form-control" id="year-name" name="Name" placeholder="2026–2027" maxlength="32" required /></div>
+            <div><label class="form-label" for="year-start">Starts</label><input class="form-control" id="year-start" name="StartsOn" type="date" required /></div>
+            <div><label class="form-label" for="year-end">Ends</label><input class="form-control" id="year-end" name="EndsOn" type="date" required /></div>
+            <label class="form-check year-active"><input class="form-check-input" name="IsActive" type="checkbox" value="true" checked /><span class="form-check-label">Set as active year</span><input name="IsActive" type="hidden" value="false" /></label>
+            <button class="btn btn-primary" type="submit">Add academic year</button>
+        </form>
+        <div class="year-list">
+            @foreach (var year in Model.AcademicYears)
+            {
+                <div class="year-row"><div><strong>@year.Name</strong><small>@year.StartsOn.ToString("dd MMM yyyy") — @year.EndsOn.ToString("dd MMM yyyy")</small></div>
+                    @if (year.IsActive) { <span class="status-pill status-on">Active</span> } else { <form asp-action="ActivateYear"><input type="hidden" name="id" value="@year.AcademicYearId" /><button class="btn btn-sm btn-outline-secondary" type="submit">Make active</button></form> }
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-heading"><div><h2>Sections</h2><p>Sections extend your existing class records without removing them.</p></div></div>
+        <form asp-action="CreateSection" class="stacked-form">
+            <label class="form-label" for="class-id">Class</label><select class="form-select" id="class-id" name="ClassId" asp-items="ViewBag.Classes" required><option value="">Choose class</option></select>
+            <label class="form-label" for="section-name">Section name</label><input class="form-control" id="section-name" name="Name" maxlength="30" placeholder="A" required />
+            <button class="btn btn-outline-primary" type="submit">Add section</button>
+        </form>
+        <div class="section-chips">
+            @foreach (var sectionRow in Model.Sections) { <span>@sectionRow.Class?.ClassName <b>@sectionRow.Name</b></span> }
+        </div>
+    </section>
+</div>
+
+<section class="panel enrollment-panel">
+    <div class="panel-heading"><div><h2>Enroll or transfer a student</h2><p>Saving an enrollment for the same year updates the section and keeps the year's record linked.</p></div></div>
+    <form asp-action="Enroll" class="enrollment-form">
+        <div><label class="form-label">Student</label><select class="form-select" name="StudentId" asp-items="ViewBag.Students" required><option value="">Choose student</option></select></div>
+        <div><label class="form-label">Academic year</label><select class="form-select" name="AcademicYearId" asp-items="ViewBag.Years" required><option value="">Choose year</option></select></div>
+        <div><label class="form-label">Section</label><select class="form-select" name="SectionId" asp-items="ViewBag.Sections" required><option value="">Choose section</option></select></div>
+        <div><label class="form-label">Roll number</label><input class="form-control" name="RollNumber" maxlength="20" placeholder="e.g. 18" required /></div>
+        <button class="btn btn-primary" type="submit">Save enrollment</button>
+    </form>
+</section>
+
+@if (Model.AcademicYears.Count > 0)
+{
+    var activeYear = Model.AcademicYears.FirstOrDefault(x => x.IsActive) ?? Model.AcademicYears[0];
+    <section class="panel legacy-panel">
+        <div><h2>Bring in existing students</h2><p>Copies active students from their current class into a year-specific enrollment. It skips existing enrollments and does not delete records.</p></div>
+        <form asp-action="BackfillLegacyRoster"><input type="hidden" name="academicYearId" value="@activeYear.AcademicYearId" /><button class="btn btn-outline-primary" type="submit">Enroll legacy roster in @activeYear.Name</button></form>
+    </section>
+}
+
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Recent enrollments</h2><p>Latest 300 records across academic years.</p></div></div>
+    <div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Student</th><th>Year</th><th>Class / section</th><th>Roll</th><th>Status</th><th></th></tr></thead><tbody>
+    @foreach (var row in Model.Enrollments)
+    {
+        <tr><td><strong>@row.Student?.StudentName</strong><small class="d-block text-secondary">@row.Student?.AdmissionNumber</small></td><td>@row.AcademicYear?.Name</td><td>@row.Section?.Class?.ClassName · @row.Section?.Name</td><td>@row.RollNumber</td><td><span class="status-pill @(row.Status == SchoolManagement.Models.EnrollmentStatus.Active ? "status-on" : "status-off")">@row.Status</span></td><td>@if (row.Status == SchoolManagement.Models.EnrollmentStatus.Active) { <form asp-action="ArchiveEnrollment"><input type="hidden" name="id" value="@row.EnrollmentId" /><button class="btn btn-sm btn-outline-danger" type="submit">Archive</button></form> }</td></tr>
+    }
+    </tbody></table></div>
+</section>
