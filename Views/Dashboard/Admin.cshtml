@@ -1,0 +1,27 @@
+@{
+    ViewData["Title"] = "Overview";
+}
+<div class="page-heading"><div><span class="eyebrow">SCHOOL OVERVIEW</span><h1>Good day, Administrator</h1><p>Here is the current picture for <strong>@ViewBag.ActiveYearName</strong>. Manage the roster, attendance and results from one place.</p></div><span class="metric-chip"><strong>@ViewBag.ActiveYearName</strong><span>academic year</span></span></div>
+<div class="metric-grid">
+    <div class="metric-card"><small>Active students</small><strong>@ViewBag.StudentCount</strong></div>
+    <div class="metric-card"><small>Current enrollments</small><strong>@ViewBag.EnrollmentCount</strong></div>
+    <div class="metric-card"><small>Classes</small><strong>@ViewBag.ClassCount</strong></div>
+    <div class="metric-card"><small>Active teachers</small><strong>@ViewBag.TeacherCount</strong></div>
+</div>
+<div class="dashboard-grid">
+    <section class="panel"><div class="panel-heading"><div><h2>School operations</h2><p>Choose a workspace to continue.</p></div></div>
+        <div class="shortcut-grid">
+            <a class="shortcut" asp-controller="Students" asp-action="Index"><span class="shortcut-icon">◎</span><span><strong>Students</strong><small>Profiles, admission numbers and archive</small></span></a>
+            <a class="shortcut" asp-controller="Academic" asp-action="Index"><span class="shortcut-icon">▦</span><span><strong>Academic records</strong><small>Years, sections, transfers and enrollments</small></span></a>
+            <a class="shortcut" asp-controller="Attendance" asp-action="Index"><span class="shortcut-icon">✓</span><span><strong>Attendance</strong><small>Daily register and corrections</small></span></a>
+            <a class="shortcut" asp-controller="Assessments" asp-action="Index"><span class="shortcut-icon">↗</span><span><strong>Exams & results</strong><small>Enter marks and generate reports</small></span></a>
+            <a class="shortcut" asp-controller="Subjects" asp-action="Index"><span class="shortcut-icon">▤</span><span><strong>Teaching plan</strong><small>Subjects and teacher assignments</small></span></a>
+            <a class="shortcut" asp-controller="Teachers" asp-action="Index"><span class="shortcut-icon">♙</span><span><strong>Teachers</strong><small>Profiles, images and sign-in access</small></span></a>
+        </div>
+    </section>
+    <section class="panel"><div class="panel-heading"><div><h2>Today's attendance</h2><p>Present and late students recorded for the active year.</p></div></div>
+        <div class="report-summary"><div><span class="eyebrow">PRESENT / LATE</span><h2>@ViewBag.PresentCount <span class="text-secondary">/ @ViewBag.AttendanceCount marked</span></h2><p>Attendance records can be corrected by date and section.</p></div></div>
+        <a class="btn btn-outline-primary mt-4" asp-controller="Attendance" asp-action="Index">Open attendance register</a>
+    </section>
+</div>
+<section class="ai-callout"><span class="ai-star">✦</span><div><h2>LLM knowledge assistant</h2><p>Ground answers in school policies, show source passages and keep student records out of external AI prompts.</p><a class="btn" asp-controller="AiDesk" asp-action="Index">Open AI knowledge desk</a></div></section>

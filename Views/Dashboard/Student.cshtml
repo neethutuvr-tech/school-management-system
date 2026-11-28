@@ -1,0 +1,12 @@
+@model SchoolManagement.ViewModels.StudentPortalViewModel
+@{
+    ViewData["Title"] = "My learning";
+    var attendanceRate = Model.AttendanceDays == 0 ? 0 : (int)Math.Round(100.0 * Model.PresentDays / Model.AttendanceDays);
+}
+<div class="page-heading"><div><span class="eyebrow">STUDENT PORTAL</span><h1>Hello, @Model.StudentName</h1><p>Admission number @Model.AdmissionNumber · @(Model.ClassName ?? "No active class placement") · @(Model.AcademicYearName ?? "No active academic year")</p></div><span class="metric-chip"><strong>@attendanceRate%</strong><span>attendance recorded</span></span></div>
+<div class="metric-grid"><div class="metric-card"><small>Days recorded</small><strong>@Model.AttendanceDays</strong></div><div class="metric-card metric-positive"><small>Present or late</small><strong>@Model.PresentDays</strong></div><div class="metric-card"><small>Recent marks</small><strong>@Model.RecentMarks.Count</strong></div><div class="metric-card"><small>Average result</small><strong>@(Model.AveragePercent?.ToString("0") is string value ? $"{value}%" : "—")</strong></div></div>
+<div class="dashboard-grid"><section class="panel table-panel"><div class="panel-heading"><div><h2>Recent results</h2><p>Marks for your enrolled academic year.</p></div></div>
+@if (Model.RecentMarks.Count == 0) { <div class="empty-state">No marks have been recorded yet.</div> } else { <div class="table-responsive"><table class="table data-table"><thead><tr><th>Exam</th><th>Subject</th><th>Marks</th><th>Date updated</th></tr></thead><tbody>@foreach (var mark in Model.RecentMarks) { <tr><td>@mark.ExamSubject?.Exam?.Name</td><td>@mark.ExamSubject?.ClassSubject?.Subject?.Name</td><td>@mark.MarksObtained / @mark.ExamSubject?.MaximumMarks</td><td>@mark.UpdatedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td></tr> }</tbody></table></div> }
+</section><section class="panel table-panel"><div class="panel-heading"><div><h2>Recent attendance</h2><p>Attendance entries are shown by date.</p></div></div>
+@if (Model.RecentAttendance.Count == 0) { <div class="empty-state">No attendance has been recorded yet.</div> } else { <div class="table-responsive"><table class="table data-table"><thead><tr><th>Date</th><th>Status</th><th>Note</th></tr></thead><tbody>@foreach (var row in Model.RecentAttendance) { <tr><td>@row.Date.ToString("dd MMM yyyy")</td><td>@row.Status</td><td>@row.Note</td></tr> }</tbody></table></div> }
+</section></div>
