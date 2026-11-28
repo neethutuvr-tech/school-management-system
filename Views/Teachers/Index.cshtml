@@ -1,0 +1,20 @@
+@model IEnumerable<SchoolManagement.Models.Teacher>
+@{
+    ViewData["Title"] = "Teachers";
+}
+<div class="page-heading"><div><span class="eyebrow">STAFF DIRECTORY</span><h1>Teachers</h1><p>Manage staff profiles, sign-in accounts and teaching status.</p></div><a asp-action="Create" class="btn btn-primary">+ Add teacher</a></div>
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Teacher records</h2><p>Inactive teachers cannot sign in or receive new assignments.</p></div></div>
+<form asp-action="Index" method="get" class="register-filter"><div><label class="form-label" for="teacher-search">Search</label><input id="teacher-search" name="searchString" value="@ViewBag.SearchString" class="form-control" placeholder="Name or email" /></div><span></span><button class="btn btn-outline-primary" type="submit">Search</button><a asp-action="Index" class="btn btn-light">Clear</a></form>
+<div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Photo</th><th>Teacher</th><th>Email</th><th>Phone</th><th>Qualification</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+@foreach (var teacher in Model)
+{
+<tr><td>@if (!string.IsNullOrWhiteSpace(teacher.ImagePath)) { <img class="img-thumb" src="@teacher.ImagePath" alt="Photo of @teacher.TeacherName" /> } else { <span class="img-thumb">♙</span> }</td><td><strong>@teacher.TeacherName</strong></td><td>@teacher.Email</td><td>@teacher.Phone</td><td>@teacher.Qualification</td><td><span class="status-pill @(teacher.IsActive ? "status-on" : "status-off")">@(teacher.IsActive ? "Active" : "Inactive")</span></td><td><a asp-action="Details" asp-route-id="@teacher.TeacherId" class="btn btn-sm btn-outline-secondary">View</a> <a asp-action="Edit" asp-route-id="@teacher.TeacherId" class="btn btn-sm btn-outline-primary">Edit</a>
+    <form asp-action="SetActive" method="post" class="d-inline"><input type="hidden" name="id" value="@teacher.TeacherId" /><input type="hidden" name="active" value="@(!teacher.IsActive)" /><button class="btn btn-sm btn-outline-secondary" type="submit">@(teacher.IsActive ? "Deactivate" : "Reactivate")</button></form>
+    @if (teacher.IsActive) { <a asp-action="CreateLogin" asp-route-id="@teacher.TeacherId" class="btn btn-sm btn-outline-success">Create login</a> }
+</td></tr>
+}
+</tbody></table></div>
+@if (!Model.Any()) { <div class="empty-state">No matching teachers were found.</div> }
+</section>

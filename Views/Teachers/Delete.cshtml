@@ -1,0 +1,28 @@
+﻿
+@model SchoolManagement.Models.Teacher
+
+<h2>Delete Teacher</h2>
+
+<div class="alert alert-warning">
+    Are you sure you want to delete this teacher?
+</div>
+
+<div class="card p-3 mb-3">
+    <p><strong>Name:</strong> @Model.TeacherName</p>
+    <p><strong>Email:</strong> @Model.Email</p>
+    <p><strong>Phone:</strong> @Model.Phone</p>
+    <p><strong>Qualification:</strong> @Model.Qualification</p>
+</div>
+
+<form asp-action="Delete"
+      asp-route-id="@Model.TeacherId"
+      method="post">
+
+    <button type="submit" class="btn btn-danger">
+        Confirm Delete
+    </button>
+
+    <a asp-action="Index" class="btn btn-secondary">
+        Cancel
+    </a>
+</form>

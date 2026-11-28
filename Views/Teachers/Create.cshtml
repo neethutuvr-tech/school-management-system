@@ -1,0 +1,14 @@
+@model SchoolManagement.Models.Teacher
+@{
+    ViewData["Title"] = "Add teacher";
+}
+<div class="page-heading"><div><span class="eyebrow">STAFF PROFILE</span><h1>Add teacher</h1><p>Create a teacher profile, then optionally set up a sign-in account.</p></div></div>
+<section class="panel"><form asp-action="Create" method="post" enctype="multipart/form-data"><div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div><div class="form-grid">
+<div><label asp-for="TeacherName" class="form-label"></label><input asp-for="TeacherName" class="form-control" /><span asp-validation-for="TeacherName" class="text-danger"></span></div>
+<div><label asp-for="Email" class="form-label"></label><input asp-for="Email" class="form-control" /><span asp-validation-for="Email" class="text-danger"></span></div>
+<div><label asp-for="Phone" class="form-label"></label><input asp-for="Phone" class="form-control" /><span asp-validation-for="Phone" class="text-danger"></span></div>
+<div><label asp-for="Qualification" class="form-label"></label><input asp-for="Qualification" class="form-control" /><span asp-validation-for="Qualification" class="text-danger"></span></div>
+<div><label class="form-label" for="teacherImage">Profile photo · JPG, PNG or WebP, up to 4 MB</label><input id="teacherImage" name="teacherImage" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp" /></div>
+<div class="form-actions"><a asp-action="Index" class="btn btn-light">Cancel</a><button class="btn btn-primary" type="submit">Save teacher</button></div>
+</div></form></section>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }
