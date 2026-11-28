@@ -9,7 +9,7 @@ Schoolhouse is an ASP.NET Core MVC school operations app built with C#, ASP.NET 
 - Teacher and student sign-in accounts with role checks, password policy, lockout and security-stamp invalidation.
 - Unique constraints and restricted foreign keys for academic records, plus validation for marks and duplicate enrollment/attendance records.
 - Responsive dashboard, navigation, data tables, forms, status indicators and student/teacher profile photos.
-- AI knowledge desk for policy retrieval and cited answers through Groq chat completions. Lexical retrieval works without an API key; optional OpenAI embeddings enable semantic ranking.
+- AI knowledge desk for policy retrieval and cited answers through optional Groq chat completions. Local lexical retrieval works without an API key; this deployment branch makes no paid OpenAI calls.
 
 ## Local setup
 
@@ -38,7 +38,7 @@ Set `GROQ_API_KEY` in the environment or .NET User Secrets to enable Groq-genera
 - API base URL: `https://api.groq.com/openai/v1`
 - Chat model: `openai/gpt-oss-20b`
 
-Optional settings: `Groq__BaseUrl`, `Groq__ChatModel`. If Groq is not configured, an `OPENAI_API_KEY` can be used as an OpenAI-compatible chat fallback. OpenAI embeddings are optional and use `OpenAI__BaseUrl` and `OpenAI__EmbeddingModel`; without an OpenAI key, the app uses lexical retrieval and still returns source passages.
+Optional settings: `Groq__BaseUrl`, `Groq__ChatModel`. The PostgreSQL deployment branch uses Groq only when `GROQ_API_KEY` is supplied, applies an AI request rate limit, and uses local lexical retrieval without an API key. OpenAI chat and embedding calls are disabled on that branch to avoid paid usage.
 
 Admin and Principal users can index `.txt`, `.md` and `.csv` files up to 550 KB. The app stores chunks and optional embeddings in SQL Server. Retrieved text is treated as untrusted context. Upload approved policies only, never student personal data. LLM answers are advisory and should be reviewed by staff. Provider usage may incur separate charges; the application limits answer size and does not store API keys in the database.
 
@@ -59,6 +59,10 @@ docker compose up --build -d
 The named `schoolhouse_uploads` volume persists profile photos. The container prepares that directory with write access for its non-root application user. Do not expose SQL Server port 1433 to the whole Internet; allow database ingress only from the application host's security group. Use TLS at a reverse proxy or hosting load balancer before handling real school accounts or records.
 
 The GitHub Actions workflow builds and publishes `ghcr.io/neethutuvr-tech/school-management-system` on pushes to `main`, version tags, or manual workflow runs. The published image contains application files only; it excludes local config, database files and uploads. Hosting must supply `ConnectionStrings__DefaultConnection`, an initial admin secret for the first boot, and optional `GROQ_API_KEY` through secret settings.
+
+## Free PostgreSQL deployment branch
+
+The separate `deployment/postgresql-free` branch adds an Npgsql EF Core 10 context and fresh PostgreSQL migrations, private Supabase Storage for profile photos, Render Docker configuration and `/health`. It keeps the SQL Server setup and SQL Server migrations on `main`. See [DEPLOYMENT_RENDER_SUPABASE.md](DEPLOYMENT_RENDER_SUPABASE.md) for provider limits, required secrets, deployment steps and backup instructions. This free configuration is for synthetic demonstration data, not production school records.
 
 ## Main routes
 

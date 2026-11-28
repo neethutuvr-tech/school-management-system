@@ -10,12 +10,17 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
+      Database__Provider: ${DATABASE_PROVIDER:-SqlServer}
       Database__InitializeIfEmpty: ${DATABASE_INITIALIZE_IF_EMPTY:-false}
-      ConnectionStrings__DefaultConnection: ${SCHOOL_SQL_CONNECTION_STRING:?Set SCHOOL_SQL_CONNECTION_STRING in .env}
+      Database__ApplyMigrations: ${DATABASE_APPLY_MIGRATIONS:-false}
+      ConnectionStrings__DefaultConnection: ${SCHOOL_SQL_CONNECTION_STRING:-}
+      ConnectionStrings__PostgreSql: ${POSTGRESQL_CONNECTION_STRING:-}
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-school-photos}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
     volumes:
       - schoolhouse_uploads:/app/wwwroot/uploads
 

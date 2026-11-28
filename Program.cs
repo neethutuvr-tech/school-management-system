@@ -1,13 +1,60 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SchoolManagement.Data;
 using SchoolManagement.Models;
 using SchoolManagement.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+var databaseProvider = builder.Configuration["Database:Provider"] ?? "SqlServer";
+var usePostgreSql = databaseProvider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase)
+    || databaseProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase);
 
-builder.Services.AddDbContext<SchoolDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+if (usePostgreSql)
+{
+    var connectionString = builder.Configuration.GetConnectionString("PostgreSql");
+    if (string.IsNullOrWhiteSpace(connectionString))
+        throw new InvalidOperationException("Set ConnectionStrings__PostgreSql in the hosting environment.");
+
+    // Supabase's free shared session pooler is IPv4-compatible and supports the
+    // persistent EF Core connection pool used by this web service.
+    var postgresOptions = new NpgsqlConnectionStringBuilder(connectionString)
+    {
+        SslMode = SslMode.VerifyFull,
+        MaxPoolSize = 5,
+        MinPoolSize = 0,
+        Timeout = 15,
+        CommandTimeout = 30,
+        ApplicationName = "SchoolManagement"
+    };
+    var rootCertificateBase64 = builder.Configuration["SUPABASE_ROOT_CA_BASE64"];
+    if (!string.IsNullOrWhiteSpace(rootCertificateBase64))
+    {
+        var rootCertificatePath = Path.Combine(Path.GetTempPath(), "supabase-root-ca.pem");
+        await File.WriteAllBytesAsync(rootCertificatePath, Convert.FromBase64String(rootCertificateBase64));
+        postgresOptions.RootCertificate = rootCertificatePath;
+    }
+
+    builder.Services.AddDbContext<PostgreSqlSchoolDbContext>(options =>
+        options.UseNpgsql(postgresOptions.ConnectionString,
+            postgres => postgres.MigrationsAssembly(typeof(PostgreSqlSchoolDbContext).Assembly.FullName)));
+    // Identity and the existing controllers use the shared model context type.
+    // Resolving it to the PostgreSQL subclass selects the PostgreSQL migration set.
+    builder.Services.AddScoped<SchoolDbContext>(services => services.GetRequiredService<PostgreSqlSchoolDbContext>());
+}
+else
+{
+    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+        ?? builder.Configuration["SCHOOL_SQL_CONNECTION_STRING"];
+    if (string.IsNullOrWhiteSpace(connectionString))
+        throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection for SQL Server or Database__Provider=PostgreSql with ConnectionStrings__PostgreSql.");
+
+    builder.Services.AddDbContext<SchoolDbContext>(options => options.UseSqlServer(connectionString));
+}
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {
@@ -24,33 +71,62 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
+    options.Cookie.Name = "__Host-SchoolManagement.Auth";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
     options.LoginPath = "/Account/Login";
     options.AccessDeniedPath = "/Home/AccessDenied";
     options.SlidingExpiration = true;
 });
 builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.FromMinutes(2));
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Render terminates TLS at its managed edge proxy; the service origin is not
+    // directly exposed to client traffic. Clear the defaults so the edge headers
+    // are accepted on Render's rotating proxy addresses.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddControllersWithViews();
-builder.Services.AddScoped<PhotoStorageService>();
+builder.Services.AddHttpClient<PhotoStorageService>();
 builder.Services.AddHttpClient<IRagService, OpenAiRagService>(client =>
     client.Timeout = TimeSpan.FromSeconds(45));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("ai", context =>
+    {
+        var partition = context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? context.Connection.RemoteIpAddress?.ToString()
+            ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(partition, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+});
 
 var app = builder.Build();
 
-// Empty databases can be initialized from the complete EF model when explicitly enabled.
-// Existing databases are left untouched and should use the documented upgrade path.
 using (var scope = app.Services.CreateScope())
 {
     var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
     var db = scope.ServiceProvider.GetRequiredService<SchoolDbContext>();
-    if (configuration.GetValue<bool>("Database:InitializeIfEmpty"))
+    if (usePostgreSql && configuration.GetValue<bool>("Database:ApplyMigrations"))
+        await db.Database.MigrateAsync();
+    else if (configuration.GetValue<bool>("Database:InitializeIfEmpty"))
         await db.Database.EnsureCreatedAsync();
 
-    // Roles are idempotent. Bootstrap an admin only when an operator supplies credentials
-    // through BootstrapAdmin__Email and BootstrapAdmin__Password (never from source code).
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     foreach (var role in new[] { "Admin", "Principal", "Teacher", "Student" })
     {
@@ -62,6 +138,8 @@ using (var scope = app.Services.CreateScope())
         }
     }
 
+    // Create the first administrator only when an operator supplies both values
+    // through the host's secret settings. Nothing is seeded with a source password.
     var email = app.Configuration["BootstrapAdmin:Email"];
     var password = app.Configuration["BootstrapAdmin:Password"];
     if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
@@ -84,6 +162,7 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+app.UseForwardedHeaders();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
@@ -98,6 +177,7 @@ else
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 app.Use(async (context, next) =>
 {
@@ -109,6 +189,20 @@ app.Use(async (context, next) =>
     await next();
 });
 app.UseStaticFiles();
+
+app.MapGet("/health", async (SchoolDbContext db, CancellationToken ct) =>
+{
+    try
+    {
+        return await db.Database.CanConnectAsync(ct)
+            ? Results.Ok(new { status = "ok" })
+            : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+    catch
+    {
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
 
 app.MapStaticAssets();
 app.MapControllerRoute(

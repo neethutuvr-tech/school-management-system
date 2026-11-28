@@ -1,6 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Data;
 using SchoolManagement.Models;
@@ -11,6 +12,7 @@ namespace SchoolManagement.Controllers;
 [ApiController]
 [Route("api/ai")]
 [Authorize(Roles = "Admin,Principal,Teacher")]
+[EnableRateLimiting("ai")]
 public sealed class AiController(SchoolDbContext db, IRagService rag, IConfiguration configuration) : ControllerBase
 {
     [HttpGet("status")]

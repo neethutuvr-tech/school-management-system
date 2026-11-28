@@ -8,7 +8,7 @@ namespace SchoolManagement.Data
     public class SchoolDbContext : IdentityDbContext<ApplicationUser>
     {
         public SchoolDbContext(
-            DbContextOptions<SchoolDbContext> options)
+            DbContextOptions options)
             : base(options)
         {
         }
@@ -42,6 +42,7 @@ namespace SchoolManagement.Data
                 .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<AcademicYear>().HasIndex(x => x.Name).IsUnique();
+            modelBuilder.Entity<SchoolSection>().HasKey(x => x.SectionId);
             modelBuilder.Entity<SchoolSection>().HasIndex(x => new { x.ClassId, x.Name }).IsUnique();
             modelBuilder.Entity<Enrollment>().HasIndex(x => new { x.StudentId, x.AcademicYearId }).IsUnique();
             modelBuilder.Entity<Enrollment>().HasIndex(x => new { x.SectionId, x.AcademicYearId, x.RollNumber }).IsUnique();

@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: school-management-system
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: deployment/postgresql-free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Database__Provider
+        value: PostgreSql
+      - key: Database__ApplyMigrations
+        value: "true"
+      - key: ConnectionStrings__PostgreSql
+        sync: false
+      - key: BootstrapAdmin__Email
+        sync: false
+      - key: BootstrapAdmin__Password
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: school-photos
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_ROOT_CA_BASE64
+        sync: false
