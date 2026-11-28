@@ -1,0 +1,21 @@
+services:
+  schoolhouse:
+    build: .
+    image: schoolhouse:local
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: ${SCHOOL_SQL_CONNECTION_STRING:?Set SCHOOL_SQL_CONNECTION_STRING in .env}
+      BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - schoolhouse_uploads:/app/wwwroot/uploads
+
+volumes:
+  schoolhouse_uploads:

@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+.vs/
+.git/
+.env
+.env.*
+appsettings.json
+appsettings.Development.json
+appsettings.*.json
+!appsettings.example.json
+wwwroot/uploads/
+*.db
+*.log

@@ -1,0 +1,27 @@
+# Local and user-specific configuration
+appsettings.json
+appsettings.Development.json
+appsettings.*.json
+!appsettings.example.json
+.env
+.env.*
+!.env.example
+
+# Build output and IDE state
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Local databases, logs and uploaded school images
+*.db
+*.db-shm
+*.db-wal
+*.log
+wwwroot/uploads/
+
+# Secrets and packages
+secrets.json
+packages/
