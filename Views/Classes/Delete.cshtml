@@ -1,0 +1,39 @@
+﻿
+@model SchoolManagement.Models.Class
+
+<h2>Delete Class</h2>
+
+<div class="alert alert-warning">
+    Are you sure you want to delete this class?
+</div>
+
+<p><strong>Class Name:</strong> @Model.ClassName</p>
+<p><strong>Section:</strong> @Model.Section</p>
+<p><strong>Students assigned:</strong> @(Model.Students?.Count ?? 0)</p>
+
+@if (Model.Students != null && Model.Students.Any())
+{
+    <div class="alert alert-danger">
+        This class has students assigned to it.
+        You cannot delete it until those students are reassigned.
+    </div>
+
+    <a asp-action="Index" class="btn btn-secondary">
+        Back
+    </a>
+}
+else
+{
+    <form asp-action="Delete"
+          asp-route-id="@Model.ClassId"
+          method="post">
+
+        <button type="submit" class="btn btn-danger">
+            Confirm Delete
+        </button>
+
+        <a asp-action="Index" class="btn btn-secondary">
+            Cancel
+        </a>
+    </form>
+}

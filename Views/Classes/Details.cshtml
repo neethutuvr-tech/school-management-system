@@ -1,0 +1,43 @@
+﻿
+@model SchoolManagement.Models.Class
+
+<h2>Class Details</h2>
+
+<div class="card p-3 mb-3">
+    <p><strong>Class ID:</strong> @Model.ClassId</p>
+    <p><strong>Class Name:</strong> @Model.ClassName</p>
+    <p><strong>Section:</strong> @Model.Section</p>
+</div>
+
+<h3>Students in this Class</h3>
+
+@if (Model.Students != null && Model.Students.Any())
+{
+    <table class="table table-bordered">
+        <thead>
+            <tr>
+                <th>Student ID</th>
+                <th>Student Name</th>
+                <th>Admission Number</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var student in Model.Students)
+            {
+                <tr>
+                    <td>@student.StudentId</td>
+                    <td>@student.StudentName</td>
+                    <td>@student.AdmissionNumber</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <p>No students assigned to this class.</p>
+}
+
+<a asp-action="Index" class="btn btn-secondary">
+    Back
+</a>
