@@ -1,0 +1,91 @@
+﻿
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SchoolManagement.Data;
+using SchoolManagement.Models;
+using SchoolManagement.ViewModels;
+
+namespace SchoolManagement.Controllers
+{
+    public class AccountController : Controller
+    {
+        private readonly SignInManager<ApplicationUser> _signInManager;
+        private readonly UserManager<ApplicationUser> _userManager;
+        private readonly SchoolDbContext _context;
+
+        public AccountController(SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager, SchoolDbContext context)
+        {
+            _signInManager = signInManager;
+            _userManager = userManager;
+            _context = context;
+        }
+
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult Login(string? returnUrl = null)
+        {
+            ViewData["ReturnUrl"] = returnUrl;
+            return View();
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Login(
+            LoginViewModel model,
+            string? returnUrl = null)
+        {
+            ViewData["ReturnUrl"] = returnUrl;
+
+            if (!ModelState.IsValid)
+            {
+                return View(model);
+            }
+
+            var login = model.Email.Trim();
+            var user = await _userManager.FindByEmailAsync(login) ?? await _userManager.FindByNameAsync(login);
+            if (user is null)
+            {
+                user = await _userManager.Users.SingleOrDefaultAsync(u => u.StudentId != null &&
+                    _context.Students.Any(s => s.StudentId == u.StudentId && s.AdmissionNumber == login));
+            }
+            if (user is not null && user.StudentId is int studentId &&
+                !await _context.Students.AnyAsync(s => s.StudentId == studentId && s.IsActive)) user = null;
+            if (user is not null && user.TeacherId is int teacherId &&
+                !await _context.Teachers.AnyAsync(t => t.TeacherId == teacherId && t.IsActive)) user = null;
+
+            var result = user is null ? Microsoft.AspNetCore.Identity.SignInResult.Failed : await _signInManager.PasswordSignInAsync(
+                user.UserName!,
+                model.Password,
+                model.RememberMe,
+                lockoutOnFailure: true);
+
+            if (result.Succeeded)
+            {
+                if (!string.IsNullOrEmpty(returnUrl) &&
+                    Url.IsLocalUrl(returnUrl))
+                {
+                    return Redirect(returnUrl);
+                }
+
+                return RedirectToAction("Index", "Dashboard");
+            }
+
+            ModelState.AddModelError(string.Empty,
+                "Invalid email or password.");
+
+            return View(model);
+        }
+
+        [Authorize]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Logout()
+        {
+            await _signInManager.SignOutAsync();
+            return RedirectToAction("Login", "Account");
+        }
+    }
+}
