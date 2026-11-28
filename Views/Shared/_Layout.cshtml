@@ -2,6 +2,9 @@
 @{
     var isSignedIn = User.Identity?.IsAuthenticated == true;
     var isManager = User.IsInRole("Admin") || User.IsInRole("Principal");
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    Func<string, string> activeFor = controller =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase) ? "active" : "";
 }
 <!DOCTYPE html>
 <html lang="en">
@@ -15,6 +18,7 @@
     <link rel="stylesheet" href="~/SchoolManagement.styles.css" asp-append-version="true" />
 </head>
 <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <header class="app-header">
         <nav class="navbar navbar-expand-lg container-xl">
             <a class="navbar-brand brand-lockup" asp-controller="Home" asp-action="Index">
@@ -55,9 +59,42 @@
             </div>
         </nav>
     </header>
-    <main class="container-xl app-main" role="main">
-        @RenderBody()
-    </main>
+    <div class="container-xl app-layout @(isSignedIn ? "has-sidebar" : "guest-layout")">
+        @if (isSignedIn)
+        {
+            <aside class="app-sidebar" aria-label="Main navigation">
+                <div class="sidebar-label">WORKSPACE</div>
+                <a class="sidebar-link @activeFor("Dashboard")" asp-controller="Dashboard" asp-action="Index"><span class="sidebar-icon">⌂</span><span>Overview</span></a>
+                @if (isManager)
+                {
+                    <div class="sidebar-label">PEOPLE</div>
+                    <a class="sidebar-link @activeFor("Students")" asp-controller="Students" asp-action="Index"><span class="sidebar-icon">◎</span><span>Students</span></a>
+                    <a class="sidebar-link @activeFor("Teachers")" asp-controller="Teachers" asp-action="Index"><span class="sidebar-icon">♙</span><span>Teachers</span></a>
+                    <a class="sidebar-link @activeFor("Classes")" asp-controller="Classes" asp-action="Index"><span class="sidebar-icon">▦</span><span>Classes</span></a>
+                    <div class="sidebar-label">ACADEMICS</div>
+                    <a class="sidebar-link @activeFor("Academic")" asp-controller="Academic" asp-action="Index"><span class="sidebar-icon">▤</span><span>Academic setup</span></a>
+                }
+                @if (isManager || User.IsInRole("Teacher"))
+                {
+                    <a class="sidebar-link @activeFor("Attendance")" asp-controller="Attendance" asp-action="Index"><span class="sidebar-icon">✓</span><span>Attendance</span></a>
+                    <a class="sidebar-link @activeFor("Assessments")" asp-controller="Assessments" asp-action="Index"><span class="sidebar-icon">↗</span><span>Exams & results</span></a>
+                }
+                @if (isManager)
+                {
+                    <a class="sidebar-link @activeFor("Subjects")" asp-controller="Subjects" asp-action="Index"><span class="sidebar-icon">▥</span><span>Subjects & teaching</span></a>
+                }
+                @if (isManager || User.IsInRole("Teacher"))
+                {
+                    <div class="sidebar-label">INTELLIGENCE</div>
+                    <a class="sidebar-link sidebar-ai-link @activeFor("AiDesk")" asp-controller="AiDesk" asp-action="Index"><span class="sidebar-icon">✦</span><span>AI knowledge desk</span></a>
+                }
+                <div class="sidebar-note"><span>✦ AI ASSISTED</span><p>Find answers grounded in approved school policies.</p></div>
+            </aside>
+        }
+        <main id="main-content" class="app-main" role="main">
+            @RenderBody()
+        </main>
+    </div>
     <footer class="app-footer"><div class="container-xl"><span>Schoolhouse · School operations, kept clear.</span><a asp-controller="Home" asp-action="Privacy">Privacy</a></div></footer>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
