@@ -1,0 +1,15 @@
+@model SchoolManagement.ViewModels.PerformanceReportViewModel
+@{
+    ViewData["Title"] = "Performance report";
+    var averagePercent = Model.Average.HasValue && Model.MaximumMarks > 0 ? Math.Clamp((double)(Model.Average.Value / Model.MaximumMarks * 100), 0, 100) : 0;
+}
+<div class="page-heading"><div><span class="eyebrow">PERFORMANCE SNAPSHOT</span><h1>@Model.ExamName</h1><p>@Model.ClassName · @Model.SubjectName</p></div><a class="btn btn-outline-secondary" asp-action="Index">Back to exams</a></div>
+<div class="metric-grid"><div class="metric-card"><small>Roster</small><strong>@Model.RosterCount</strong></div><div class="metric-card"><small>Marks entered</small><strong>@Model.MarkedCount</strong></div><div class="metric-card metric-positive"><small>At or above pass</small><strong>@Model.PassedCount</strong></div><div class="metric-card metric-warning"><small>Below pass</small><strong>@Model.BelowPassCount</strong></div></div>
+<section class="panel report-panel"><div class="report-summary"><div><span class="eyebrow">CLASS AVERAGE</span><h2>@(Model.Average?.ToString("0.##") ?? "—") / @Model.MaximumMarks</h2><p>Pass mark: @Model.PassMarks · Results are descriptive and should be reviewed by staff.</p></div><div class="score-ring" style="--score:@averagePercent%"><span>@averagePercent.ToString("0")%</span></div></div></section>
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Student results</h2><p>Scores are shown for the selected exam paper.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Roll</th><th>Student</th><th>Result</th><th>Status</th></tr></thead><tbody>
+@foreach (var student in Model.Students)
+{
+    var passed = student.MarksObtained >= Model.PassMarks;
+    <tr><td>@student.RollNumber</td><td><strong>@student.StudentName</strong></td><td>@(student.MarksObtained?.ToString("0.##") ?? "Not entered") <small class="text-secondary">/ @Model.MaximumMarks</small></td><td>@if (student.MarksObtained is null) { <span class="status-pill status-off">Pending</span> } else { <span class="status-pill @(passed ? "status-on" : "status-off")">@(passed ? "Pass" : "Review")</span> }</td></tr>
+}
+</tbody></table></div></section>

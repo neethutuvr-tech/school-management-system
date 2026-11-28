@@ -1,0 +1,30 @@
+@model SchoolManagement.ViewModels.ExamIndexViewModel
+@{
+    ViewData["Title"] = "Exams and marks";
+}
+<div class="page-heading"><div><span class="eyebrow">ASSESSMENTS</span><h1>Exams & results</h1><p>Set the mark range once, enter scores by roster, and review a clear performance report.</p></div><span class="ai-mark">✦ Performance reports</span></div>
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (ViewBag.IsManager)
+{
+<section class="panel exam-create-panel"><div class="panel-heading"><div><h2>Create an exam paper</h2><p>Each paper is linked to an academic year and a class subject.</p></div></div>
+<form asp-action="Create" class="exam-form">
+    <div><label class="form-label">Exam name</label><input class="form-control" name="Name" maxlength="100" placeholder="Term 1 assessment" required /></div>
+    <div><label class="form-label">Academic year</label><select class="form-select" name="AcademicYearId" asp-items="ViewBag.Years" required><option value="">Choose year</option></select></div>
+    <div><label class="form-label">Class subject</label><select class="form-select" name="ClassSubjectId" asp-items="ViewBag.ClassSubjects" required><option value="">Choose class subject</option></select></div>
+    <div><label class="form-label">Exam date</label><input class="form-control" name="ExamDate" type="date" required /></div>
+    <div><label class="form-label">Maximum marks</label><input class="form-control" name="MaximumMarks" type="number" min="0.01" step="0.01" required /></div>
+    <div><label class="form-label">Pass marks</label><input class="form-control" name="PassMarks" type="number" min="0" step="0.01" required /></div>
+    <button class="btn btn-primary" type="submit">Create exam paper</button>
+</form></section>
+}
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Exam papers</h2><p>Enter or correct marks and open the report.</p></div></div>
+<div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Exam</th><th>Year</th><th>Date</th><th>Class / subject</th><th>Marks</th><th>Actions</th></tr></thead><tbody>
+@foreach (var exam in Model.Exams)
+{
+    @foreach (var paper in exam.ExamSubjects)
+    {
+        <tr><td><strong>@exam.Name</strong></td><td>@exam.AcademicYear?.Name</td><td>@exam.ExamDate.ToString("dd MMM yyyy")</td><td>@paper.ClassSubject?.Class?.ClassName · @paper.ClassSubject?.Class?.Section <small class="d-block text-secondary">@paper.ClassSubject?.Subject?.Name</small></td><td>@paper.MaximumMarks <small class="d-block text-secondary">Pass @paper.PassMarks</small></td><td><a class="btn btn-sm btn-outline-primary" asp-action="Marks" asp-route-examSubjectId="@paper.ExamSubjectId">Enter marks</a> <a class="btn btn-sm btn-outline-secondary" asp-action="Report" asp-route-examSubjectId="@paper.ExamSubjectId">Report</a></td></tr>
+    }
+}
+</tbody></table></div></section>

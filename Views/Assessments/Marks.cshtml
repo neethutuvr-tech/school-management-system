@@ -1,0 +1,19 @@
+@model SchoolManagement.ViewModels.MarksEntryViewModel
+@{
+    ViewData["Title"] = "Enter marks";
+}
+<div class="page-heading"><div><span class="eyebrow">MARKS ENTRY</span><h1>@Model.ExamName</h1><p>@Model.ClassName · @Model.SubjectName · @Model.AcademicYearName</p></div><span class="metric-chip"><strong>@Model.MaximumMarks</strong><span>maximum · pass @Model.PassMarks</span></span></div>
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+<section class="panel register-panel">
+@if (Model.Rows.Count == 0) { <div class="empty-state">No active enrollments are linked to this class and year.</div> }
+else {
+<form asp-action="SaveMarks" method="post"><input type="hidden" name="ExamSubjectId" value="@Model.ExamSubjectId" />
+<div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Roll</th><th>Student</th><th>Marks / @Model.MaximumMarks</th></tr></thead><tbody>
+@for (var i = 0; i < Model.Rows.Count; i++)
+{
+<tr><td><input type="hidden" name="Rows[@i].EnrollmentId" value="@Model.Rows[i].EnrollmentId" />@Model.Rows[i].RollNumber</td><td><strong>@Model.Rows[i].StudentName</strong></td><td><input class="form-control mark-input" name="Rows[@i].MarksObtained" type="number" min="0" max="@Model.MaximumMarks" step="0.01" value="@Model.Rows[i].MarksObtained" placeholder="Not entered" /></td></tr>
+}
+</tbody></table></div><div class="form-actions"><a class="btn btn-outline-secondary" asp-action="Index">Back to exams</a><button class="btn btn-primary" type="submit">Save marks</button></div>
+</form>}
+</section>
