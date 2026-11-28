@@ -1,0 +1,17 @@
+@model IReadOnlyList<SchoolManagement.Models.Subject>
+@{
+    ViewData["Title"] = "Subjects & assignments";
+}
+<div class="page-heading"><div><span class="eyebrow">TEACHING PLAN</span><h1>Subjects & assignments</h1><p>Map active subjects to classes and assign teachers by academic year.</p></div><span class="metric-chip"><strong>@Model.Count(x => x.IsActive)</strong><span>active subjects</span></span></div>
+@if (TempData["Success"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+<div class="operations-grid">
+<section class="panel"><div class="panel-heading"><div><h2>Add subject</h2><p>Codes are unique and can be reused across classes.</p></div></div><form asp-action="Create" class="stacked-form"><label class="form-label">Subject code</label><input class="form-control" name="Code" maxlength="20" placeholder="MATH" required /><label class="form-label">Subject name</label><input class="form-control" name="Name" maxlength="100" placeholder="Mathematics" required /><button class="btn btn-primary" type="submit">Create subject</button></form></section>
+<section class="panel"><div class="panel-heading"><div><h2>Map and assign</h2><p>Set the subject list, then choose a teacher for a year.</p></div></div><form asp-action="AddToClass" class="stacked-form"><label class="form-label">Class / section</label><select class="form-select" name="ClassId" asp-items="ViewBag.Classes" required><option value="">Choose class</option></select><label class="form-label">Active subject</label><select class="form-select" name="SubjectId" asp-items="ViewBag.Subjects" required><option value="">Choose subject</option></select><button class="btn btn-outline-primary" type="submit">Map subject</button></form><hr /><form asp-action="AssignTeacher" class="stacked-form"><label class="form-label">Class subject</label><select class="form-select" name="ClassSubjectId" asp-items="ViewBag.ClassSubjects" required><option value="">Choose mapped subject</option></select><label class="form-label">Teacher</label><select class="form-select" name="TeacherId" asp-items="ViewBag.Teachers" required><option value="">Choose teacher</option></select><label class="form-label">Academic year</label><select class="form-select" name="AcademicYearId" asp-items="ViewBag.Years" required><option value="">Choose year</option></select><button class="btn btn-outline-primary" type="submit">Assign teacher</button></form></section>
+</div>
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Subject catalog</h2><p>Deactivation preserves historical results.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Code</th><th>Subject</th><th>Class mappings</th><th>Teacher assignments</th><th>Status</th><th></th></tr></thead><tbody>
+@foreach (var subject in Model)
+{
+    <tr><td><strong>@subject.Code</strong></td><td>@subject.Name</td><td>@subject.ClassSubjects.Count</td><td>@subject.ClassSubjects.Sum(x => x.TeacherAssignments.Count)</td><td><span class="status-pill @(subject.IsActive ? "status-on" : "status-off")">@(subject.IsActive ? "Active" : "Inactive")</span></td><td><form asp-action="SetActive"><input type="hidden" name="id" value="@subject.SubjectId" /><input type="hidden" name="active" value="@(!subject.IsActive)" /><button class="btn btn-sm btn-outline-secondary" type="submit">@(subject.IsActive ? "Deactivate" : "Reactivate")</button></form></td></tr>
+}
+</tbody></table></div></section>
