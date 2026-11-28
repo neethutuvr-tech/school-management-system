@@ -1,64 +1,71 @@
 # Schoolhouse · School Management
 
-An ASP.NET Core MVC and SQL Server school operations app using ASP.NET Identity. The academic records follow a year-based structure:
+Schoolhouse is an ASP.NET Core MVC school operations app built with C#, ASP.NET Identity, Entity Framework Core and Microsoft SQL Server. It keeps year-based academic history for student enrollments, attendance and assessment results, and provides role-aware portals for administrators, teachers and students.
 
-- Academic years own student enrollments.
-- Enrollments connect students to sections and preserve attendance and marks across years.
-- Classes map to sections and subjects; teachers receive year-specific subject assignments.
-- Attendance is unique per enrollment and date, and can be corrected in place.
-- Exams map to class subjects; marks are checked against the paper maximum and can be corrected.
-- Student records are archived, and teacher or subject deactivation keeps historical records.
-- Teacher and student profile photos are validated as JPG, PNG or WebP, size-limited, randomly named and stored outside source control.
-- The AI knowledge desk indexes school-policy documents, retrieves matching passages and can answer through an OpenAI-compatible chat and embedding API.
+## Included workflows
+
+- Admin/Principal management for students, teachers, classes, academic years, sections, enrollments, subjects, attendance, exams and marks.
+- Archive/restore behavior for students and deactivation for teachers and subjects so historical records remain available.
+- Teacher and student sign-in accounts with role checks, password policy, lockout and security-stamp invalidation.
+- Unique constraints and restricted foreign keys for academic records, plus validation for marks and duplicate enrollment/attendance records.
+- Responsive dashboard, navigation, data tables, forms, status indicators and student/teacher profile photos.
+- AI knowledge desk for policy retrieval and cited answers through Groq chat completions. Lexical retrieval works without an API key; optional OpenAI embeddings enable semantic ranking.
 
 ## Local setup
 
-Requirements: .NET 10 SDK, SQL Server, and Visual Studio 2026 or later.
+Requirements: .NET 10 SDK, SQL Server and Visual Studio 2026 or later.
 
-1. Copy `appsettings.example.json` to `appsettings.json` and set `ConnectionStrings:DefaultConnection` for your SQL Server database. Keep local connection details in local config.
-2. Run `Database/SchoolAcademicUpgrade.sql` against the existing SchoolManagement database. The script adds academic tables and status columns, preserves existing rows, and stops if it finds duplicate student admission numbers.
-3. Start the app from Visual Studio or run `dotnet run`.
-4. In **Academics**, create the academic year and use **Enroll legacy roster** once to create current-year enrollments from existing student/class links.
-5. In **Teaching**, add subjects, map them to classes and assign teachers. Then use Attendance and Exams & Results.
+### Existing SchoolManagement database
 
-Administrator accounts are not created with source-code credentials. For a fresh database, set both `BootstrapAdmin__Email` and `BootstrapAdmin__Password` in a local secret store or deployment environment. Passwords must be at least 12 characters and include an upper-case letter, lower-case letter, digit and symbol. Omit these settings after the first administrator exists.
+1. Copy `appsettings.example.json` to `appsettings.json` and set `ConnectionStrings:DefaultConnection` in local config or User Secrets. Never commit real connection strings.
+2. Back up the database. Run `Database/SchoolAcademicUpgrade.sql` against the existing database. The script is additive and checks for duplicate admission numbers before changing the schema.
+3. Apply the Identity migration from Visual Studio's Package Manager Console with `Update-Database`, or use the EF Core CLI `dotnet ef database update` if that tool is installed.
+4. Start the app, create an academic year, and use **Academics → Enroll legacy roster** to add current-year enrollments from existing student/class links.
+5. In **Teaching**, add subjects, map them to classes and assign teachers. Then set up Attendance and Exams & Results.
+
+The app does not overwrite or automatically migrate a non-empty database. Review the SQL upgrade script and keep a backup before applying it.
+
+### New, empty SQL Server database
+
+Set `Database:InitializeIfEmpty` to `true` for the first run. The app uses EF Core `EnsureCreated` to create the current complete model when the database has no tables, then seeds the four roles. It leaves a non-empty database untouched. Use this only for a new, empty database; `EnsureCreated` databases do not have EF migration history and should not later be upgraded with `Update-Database` without first adopting a migration baseline.
+
+Set an initial administrator using `BootstrapAdmin__Email` and `BootstrapAdmin__Password` in a local secret store or deployment environment. Passwords must be at least 12 characters and include an upper-case letter, lower-case letter, digit and symbol. Omit these values after the initial admin exists. Do not use public signup for staff administration; admins create teacher and student accounts from their records.
 
 ## AI configuration
 
-The AI knowledge desk is available without a key in passage-search mode. To enable generated answers, set `OPENAI_API_KEY` in the environment or .NET user secrets. Optional settings are:
+Set `GROQ_API_KEY` in the environment or .NET User Secrets to enable Groq-generated responses. Defaults are:
 
-- `OpenAI__BaseUrl` (defaults to `https://api.openai.com/v1`)
-- `OpenAI__ChatModel` (defaults to `gpt-4o-mini`)
-- `OpenAI__EmbeddingModel` (defaults to `text-embedding-3-small`)
+- API base URL: `https://api.groq.com/openai/v1`
+- Chat model: `openai/gpt-oss-20b`
 
-Admin and Principal users can index `.txt`, `.md` and `.csv` files up to 550 KB. The app stores chunks and embeddings in SQL Server. Prompts and retrieved policy passages are sent to the configured LLM provider when a key is set. Use approved school policies and procedures only; do not upload student personal information. Results and performance summaries are descriptive and need staff review.
+Optional settings: `Groq__BaseUrl`, `Groq__ChatModel`. If Groq is not configured, an `OPENAI_API_KEY` can be used as an OpenAI-compatible chat fallback. OpenAI embeddings are optional and use `OpenAI__BaseUrl` and `OpenAI__EmbeddingModel`; without an OpenAI key, the app uses lexical retrieval and still returns source passages.
 
-## Container build and publishing
+Admin and Principal users can index `.txt`, `.md` and `.csv` files up to 550 KB. The app stores chunks and optional embeddings in SQL Server. Retrieved text is treated as untrusted context. Upload approved policies only, never student personal data. LLM answers are advisory and should be reviewed by staff. Provider usage may incur separate charges; the application limits answer size and does not store API keys in the database.
 
-Build locally from the project directory:
+## Container setup
+
+The image listens on port 8080 and runs as a non-root user. Build locally:
 
 ```powershell
 docker build -t schoolhouse:local .
 ```
 
-For a local container, copy `.env.example` to `.env`, set a SQL-auth connection string for a SQL Server reachable from Docker, and then run:
+For local Docker use, copy `.env.example` to `.env`, set a SQL Server connection string, and run:
 
 ```powershell
 docker compose up --build -d
 ```
 
-The image listens on port 8080. Profile uploads use a named persistent volume. Run the SQL upgrade script against the target database before starting the app. For a public host, configure a managed SQL Server connection and a valid TLS certificate; do not expose a developer workstation's SQL Server to the Internet.
+The named `schoolhouse_uploads` volume persists profile photos. The container prepares that directory with write access for its non-root application user. Do not expose SQL Server port 1433 to the whole Internet; allow database ingress only from the application host's security group. Use TLS at a reverse proxy or hosting load balancer before handling real school accounts or records.
 
-The GitHub Actions workflow builds and publishes `ghcr.io/<owner>/<repository>` when code is pushed to `main`, a version tag is created, or the workflow is manually started. The image excludes local config, databases and uploaded photos. Supply the SQL Server connection, `BootstrapAdmin__Email`, `BootstrapAdmin__Password`, and optional `OPENAI_API_KEY` through the hosting provider's secret settings.
+The GitHub Actions workflow builds and publishes `ghcr.io/neethutuvr-tech/school-management-system` on pushes to `main`, version tags, or manual workflow runs. The published image contains application files only; it excludes local config, database files and uploads. Hosting must supply `ConnectionStrings__DefaultConnection`, an initial admin secret for the first boot, and optional `GROQ_API_KEY` through secret settings.
 
-The workflow publishes a container image. A public application host and its SQL Server connection still need to be configured before the site is reachable outside the local network.
+## Main routes
 
-## Important routes
-
-- `/Dashboard/Admin`
+- `/Dashboard/Admin`, `/Dashboard/Teacher`, `/Dashboard/Student`
 - `/Students`, `/Teachers`, `/Classes`
 - `/Academic`, `/Attendance`, `/Assessments`, `/Subjects`
 - `/AiDesk`
 - `/api/ai/status`, `/api/ai/documents`, `/api/ai/ask`
 
-Administrative pages require Admin or Principal. Teacher sign-ins are created by an Admin from the teacher record. Configure assignment and teacher access policies before using the site with production staff.
+Administrative pages require Admin or Principal. Attendance/results and the AI desk are role-restricted. Student and teacher photos under `/uploads` require an authenticated account.

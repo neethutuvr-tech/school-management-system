@@ -11,7 +11,7 @@
         <p>Ask questions about school procedures and get answers grounded in your approved reference documents.</p>
     </div>
     <span class="status-pill @(ViewBag.IsConfigured ? "status-on" : "status-off")">
-        @(ViewBag.IsConfigured ? $"LLM ready · {ViewBag.ChatModel}" : "Search mode · no API key")
+        @(ViewBag.IsConfigured ? $"{ViewBag.ChatProvider} AI · {ViewBag.ChatModel}" : "Search mode · add GROQ_API_KEY")
     </span>
 </div>
 

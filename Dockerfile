@@ -14,5 +14,6 @@ FROM runtime AS final
 WORKDIR /app
 COPY --from=build /app/publish ./
 COPY appsettings.example.json ./appsettings.json
+RUN mkdir -p /app/wwwroot/uploads && chown -R $APP_UID /app/wwwroot/uploads
 USER $APP_UID
 ENTRYPOINT ["dotnet", "SchoolManagement.dll"]

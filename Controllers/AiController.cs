@@ -16,9 +16,10 @@ public sealed class AiController(SchoolDbContext db, IRagService rag, IConfigura
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken ct) => Ok(new
     {
-        configured = !string.IsNullOrWhiteSpace(configuration["OpenAI:ApiKey"] ?? configuration["OPENAI_API_KEY"]),
+        configured = AiProviderOptions.IsChatConfigured(configuration),
         documents = await db.KnowledgeDocuments.CountAsync(ct),
-        model = configuration["OpenAI:ChatModel"] ?? "gpt-4o-mini"
+        provider = AiProviderOptions.ChatProvider(configuration),
+        model = AiProviderOptions.ChatModel(configuration)
     });
 
     [HttpGet("documents")]

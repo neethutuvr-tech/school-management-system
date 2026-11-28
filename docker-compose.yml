@@ -10,9 +10,11 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
+      Database__InitializeIfEmpty: ${DATABASE_INITIALIZE_IF_EMPTY:-false}
       ConnectionStrings__DefaultConnection: ${SCHOOL_SQL_CONNECTION_STRING:?Set SCHOOL_SQL_CONNECTION_STRING in .env}
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
       BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     volumes:
       - schoolhouse_uploads:/app/wwwroot/uploads
