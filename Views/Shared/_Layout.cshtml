@@ -1,0 +1,66 @@
+@using Microsoft.AspNetCore.Identity
+@{
+    var isSignedIn = User.Identity?.IsAuthenticated == true;
+    var isManager = User.IsInRole("Admin") || User.IsInRole("Principal");
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#10233f" />
+    <title>@ViewData["Title"] · Schoolhouse</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/SchoolManagement.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="app-header">
+        <nav class="navbar navbar-expand-lg container-xl">
+            <a class="navbar-brand brand-lockup" asp-controller="Home" asp-action="Index">
+                <span class="brand-mark">S</span><span>schoolhouse<small>ACADEMIC WORKSPACE</small></span>
+            </a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavigation" aria-controls="mainNavigation" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
+            <div class="collapse navbar-collapse" id="mainNavigation">
+                @if (isSignedIn)
+                {
+                    <ul class="navbar-nav me-auto app-nav">
+                        <li class="nav-item"><a class="nav-link" asp-controller="Dashboard" asp-action="Index">Overview</a></li>
+                        @if (isManager)
+                        {
+                            <li class="nav-item"><a class="nav-link" asp-controller="Students" asp-action="Index">Students</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Classes" asp-action="Index">Classes</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Academic" asp-action="Index">Academics</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Attendance" asp-action="Index">Attendance</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Assessments" asp-action="Index">Results</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Subjects" asp-action="Index">Teaching</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Teachers" asp-action="Index">Teachers</a></li>
+                        }
+                        else if (User.IsInRole("Teacher"))
+                        {
+                            <li class="nav-item"><a class="nav-link" asp-controller="Attendance" asp-action="Index">Attendance</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Assessments" asp-action="Index">Results</a></li>
+                        }
+                        @if (isManager || User.IsInRole("Teacher"))
+                        {
+                            <li class="nav-item"><a class="nav-link ai-nav-link" asp-controller="AiDesk" asp-action="Index"><span>✦</span> AI desk</a></li>
+                        }
+                    </ul>
+                    <div class="account-actions"><span class="account-name">@User.Identity?.Name</span><form asp-controller="Account" asp-action="Logout" method="post"><button class="btn btn-sm btn-light" type="submit">Sign out</button></form></div>
+                }
+                else
+                {
+                    <div class="ms-auto"><a class="btn btn-primary" asp-controller="Account" asp-action="Login">Staff sign in</a></div>
+                }
+            </div>
+        </nav>
+    </header>
+    <main class="container-xl app-main" role="main">
+        @RenderBody()
+    </main>
+    <footer class="app-footer"><div class="container-xl"><span>Schoolhouse · School operations, kept clear.</span><a asp-controller="Home" asp-action="Privacy">Privacy</a></div></footer>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
