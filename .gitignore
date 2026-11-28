@@ -21,6 +21,11 @@ obj/
 *.db-wal
 *.log
 wwwroot/uploads/
+/backups/
+/restore-tests/
+*.dump
+*.pgdump
+*.backup
 
 # Secrets and packages
 secrets.json

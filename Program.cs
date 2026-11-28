@@ -122,42 +122,50 @@ using (var scope = app.Services.CreateScope())
 {
     var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
     var db = scope.ServiceProvider.GetRequiredService<SchoolDbContext>();
-    if (usePostgreSql && configuration.GetValue<bool>("Database:ApplyMigrations"))
-        await db.Database.MigrateAsync();
-    else if (configuration.GetValue<bool>("Database:InitializeIfEmpty"))
+    // Never create or migrate a remote database during application startup.
+    // Keep the legacy EnsureCreated option limited to local SQL Server development.
+    if (app.Environment.IsDevelopment() && !usePostgreSql
+        && configuration.GetValue<bool>("Database:InitializeIfEmpty"))
         await db.Database.EnsureCreatedAsync();
 
-    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
-    foreach (var role in new[] { "Admin", "Principal", "Teacher", "Student" })
+    // Identity seeding writes roles and may create an administrator. PostgreSQL
+    // and production databases require an explicit opt-in after schema approval.
+    var initializeIdentity = (!usePostgreSql && app.Environment.IsDevelopment())
+        || configuration.GetValue<bool>("Database:InitializeIdentity");
+    if (initializeIdentity)
     {
-        if (!await roleManager.RoleExistsAsync(role))
+        var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+        foreach (var role in new[] { "Admin", "Principal", "Teacher", "Student" })
         {
-            var roleResult = await roleManager.CreateAsync(new IdentityRole(role));
-            if (!roleResult.Succeeded)
-                throw new InvalidOperationException($"Could not create the {role} role: {string.Join("; ", roleResult.Errors.Select(x => x.Description))}");
+            if (!await roleManager.RoleExistsAsync(role))
+            {
+                var roleResult = await roleManager.CreateAsync(new IdentityRole(role));
+                if (!roleResult.Succeeded)
+                    throw new InvalidOperationException($"Could not create the {role} role: {string.Join("; ", roleResult.Errors.Select(x => x.Description))}");
+            }
         }
-    }
 
-    // Create the first administrator only when an operator supplies both values
-    // through the host's secret settings. Nothing is seeded with a source password.
-    var email = app.Configuration["BootstrapAdmin:Email"];
-    var password = app.Configuration["BootstrapAdmin:Password"];
-    if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
-    {
-        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var admin = await userManager.FindByEmailAsync(email);
-        if (admin is null)
+        // Create the first administrator only when an operator supplies both values
+        // through the host's secret settings. Nothing is seeded with a source password.
+        var email = app.Configuration["BootstrapAdmin:Email"];
+        var password = app.Configuration["BootstrapAdmin:Password"];
+        if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
         {
-            admin = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true };
-            var createResult = await userManager.CreateAsync(admin, password);
-            if (!createResult.Succeeded)
-                throw new InvalidOperationException("The configured bootstrap admin could not be created. Check password requirements and logs.");
-        }
-        if (!await userManager.IsInRoleAsync(admin, "Admin"))
-        {
-            var roleResult = await userManager.AddToRoleAsync(admin, "Admin");
-            if (!roleResult.Succeeded)
-                throw new InvalidOperationException("The configured bootstrap admin could not be assigned the Admin role.");
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var admin = await userManager.FindByEmailAsync(email);
+            if (admin is null)
+            {
+                admin = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true };
+                var createResult = await userManager.CreateAsync(admin, password);
+                if (!createResult.Succeeded)
+                    throw new InvalidOperationException("The configured bootstrap admin could not be created. Check password requirements and logs.");
+            }
+            if (!await userManager.IsInRoleAsync(admin, "Admin"))
+            {
+                var roleResult = await userManager.AddToRoleAsync(admin, "Admin");
+                if (!roleResult.Succeeded)
+                    throw new InvalidOperationException("The configured bootstrap admin could not be assigned the Admin role.");
+            }
         }
     }
 }

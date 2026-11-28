@@ -9,5 +9,10 @@ appsettings.Development.json
 appsettings.*.json
 !appsettings.example.json
 wwwroot/uploads/
+/backups/
+/restore-tests/
+*.dump
+*.pgdump
+*.backup
 *.db
 *.log

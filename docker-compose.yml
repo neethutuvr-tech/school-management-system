@@ -12,7 +12,7 @@ services:
       ASPNETCORE_URLS: http://+:8080
       Database__Provider: ${DATABASE_PROVIDER:-SqlServer}
       Database__InitializeIfEmpty: ${DATABASE_INITIALIZE_IF_EMPTY:-false}
-      Database__ApplyMigrations: ${DATABASE_APPLY_MIGRATIONS:-false}
+      Database__InitializeIdentity: ${DATABASE_INITIALIZE_IDENTITY:-false}
       ConnectionStrings__DefaultConnection: ${SCHOOL_SQL_CONNECTION_STRING:-}
       ConnectionStrings__PostgreSql: ${POSTGRESQL_CONNECTION_STRING:-}
       BootstrapAdmin__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}

@@ -20,8 +20,8 @@ Official references: [Render free deployment limits](https://render.com/docs/fre
 2. In Supabase **Connect**, copy the **Session pooler** connection string (IPv4, port 5432). Do not use the direct endpoint from an IPv4-only host or transaction pooler mode for EF migrations. Set `sslmode=verify-full`; use the Supabase root certificate if the project certificate is not trusted by the container. The app caps its connection pool at five.
 3. Copy the project URL and the server-side `service_role` key into Render secrets. The private bucket is accessed only by the server. Never put that key in browser code, a public repository, logs, or a client-side configuration file.
 4. Create the Render service from `render.yaml` and select the **Free** instance. The blueprint uses the `deployment/postgresql-free` branch, Singapore region, Dockerfile and `/health` path. `autoDeployTrigger: off` keeps future commits from deploying automatically.
-5. Provide the database connection string, Supabase URL, service-role key, bootstrap admin email, and a newly generated strong bootstrap password in Render's secret prompts. If needed, provide the Supabase root CA as base64 in `SUPABASE_ROOT_CA_BASE64`. Do not paste any of these values into GitHub or this document.
-6. Wait for the first deployment. On startup, the app applies only migrations tagged for `PostgreSqlSchoolDbContext`, then idempotently creates the Admin, Principal, Teacher and Student roles and the bootstrap admin. After confirming admin sign-in, remove `BootstrapAdmin__Password` from Render's environment; keep the admin account itself.
+5. Provide the database connection string, Supabase URL, and service-role key through Render secrets. Leave the bootstrap admin settings unset until the database schema is approved and the one-time identity seed is explicitly approved. If needed, add the Supabase root CA as base64 in `SUPABASE_ROOT_CA_BASE64`. Do not paste these values into GitHub or this document.
+6. The app does not apply migrations or create schema during startup. After explicit approval, apply the reviewed PostgreSQL migration script to the intended Supabase project using a controlled database session. Keep `Database__InitializeIdentity=false` by default. Only after explicit approval to seed the remote identity tables, temporarily set it to `true` and provide the bootstrap admin email and password through Render secrets. After verifying sign-in, return it to `false` and remove `BootstrapAdmin__Password`; keep the admin account itself.
 7. Sign in as Admin and use the existing forms to add synthetic classes, teachers, students, an academic year, sections, enrollments, subjects, assignments, attendance, exams and marks. Create teacher/student login credentials from the management screens. Use synthetic names and images only.
 
 The PostgreSQL migration set creates the complete current EF model in `public`, including ASP.NET Identity tables, the legacy class/student/teacher tables, academic-year and section records, enrollments, subject mappings, teacher assignments, attendance, exams, marks and the AI knowledge tables. It maps `DateOnly` to PostgreSQL `date`, UTC timestamps to `timestamp with time zone`, and enum statuses to bounded text. It adds explicit keys for sections, restrictive academic foreign keys, unique academic indexes, and foreign keys from Identity accounts to their student/teacher profiles. The SQL Server migration set remains separate and is not applied to PostgreSQL.
@@ -34,12 +34,45 @@ AI is optional. Without `GROQ_API_KEY`, the knowledge desk continues to search l
 
 ## Backups and redeployment
 
-Supabase Free has no automatic database backups. Before changing the schema or any demo data, export a copy using a trusted PostgreSQL client and a secret-safe connection mechanism, for example:
+Supabase Free does **not** include downloadable automatic backups or PITR. A paused free project can be resumed for up to one year, but deletion permanently removes its data and provider-held backups. Supabase database backups do not contain Storage API objects. Keep manual backups outside Supabase, on encrypted storage that you control; do not commit them or place the only copy in the project being backed up.
+
+During active demo-data entry, make a backup daily and before every schema change or release. Keep seven daily and four weekly copies, rotating them manually on encrypted storage you already control; this adds no cloud service or recurring charge. Before a release, verify the database archive and Storage manifest, and periodically perform the separate-target restore test described below.
+
+The backup covers the app's `public` schema, including ASP.NET Core Identity tables and EF migration history. Supabase-managed `auth` and `storage` schemas are excluded because this app uses ASP.NET Identity; uploaded profile images are copied separately from the private `school-photos` bucket. The script records a SHA-256 hash and checks that `pg_restore` can read the archive. It never embeds a password or token.
+
+### Create a backup
+
+1. Install/use PostgreSQL client tools (`pg_dump` and `pg_restore`) and the Supabase CLI on the operator machine. Authenticate the Supabase CLI locally with `supabase login`; its credential stays outside this repository.
+2. Download the project's CA certificate from Supabase **Database Settings > SSL Configuration**. Use the Session pooler host/port and username shown by **Connect** when the operator network is IPv4-only; otherwise use the direct connection if available. The script uses `sslmode=verify-full` and prompts for the database password without echoing it.
+3. Run the backup script from the repository. It writes under the current user's Documents folder by default, refuses a path inside the repository, exports a custom-format `pg_dump` of `public`, verifies the archive, then recursively downloads the Storage bucket and writes a non-secret manifest.
 
 ```powershell
-pg_dump --format=custom --file school-management-demo.dump --dbname "host=<session-pooler-host> port=5432 dbname=postgres user=postgres.<project-ref> sslmode=verify-full"
+.\scripts\backup-supabase.ps1 `
+  -ProjectRef '<source-project-ref>' `
+  -DatabaseHost '<host-from-Supabase-Connect>' `
+  -DatabaseUser 'postgres.<source-project-ref>' `
+  -RootCertificatePath 'C:\secure\supabase-root-ca.crt'
 ```
 
-The client prompts for the password; do not put it in shell history or a committed file. Store backup files outside the Git repository. To restore, create a new compatible PostgreSQL database and use `pg_restore` with a protected connection mechanism.
+Keep one copy on encrypted local storage and another encrypted copy on a separate device/location. Verify the manifest hash and Storage file count after every backup. Do not store passwords, service-role keys, access tokens, or connection strings in source control or the backup manifest.
+
+### Restore and verify recovery
+
+Restore only to a **separate, empty recovery/test Supabase project**. Create a new private `school-photos` bucket first with the same MIME and size limits. The restore script checks the dump hash, refuses to target the source project, prompts you to type the destination project ref, preserves the target's existing `public` schema, and restores in a single transaction without `--clean`; it does not overwrite a populated database. It then copies the Storage files into the empty bucket. A database-only restore can also be tested against an isolated local PostgreSQL database; a full app-and-image recovery test requires an isolated Storage target too.
+
+```powershell
+.\scripts\restore-supabase.ps1 `
+  -BackupDirectory '<path-to-backup-folder>' `
+  -TargetProjectRef '<different-test-project-ref>' `
+  -DatabaseHost '<host-from-target-Supabase-Connect>' `
+  -DatabaseUser 'postgres.<target-project-ref>' `
+  -RootCertificatePath 'C:\secure\target-root-ca.crt'
+```
+
+After restore, check tables, foreign keys, Identity roles/users, representative synthetic records, and that every referenced student/teacher photo loads. Point a test app instance only at the restored test database, then exercise `/health`, sign-in, and CRUD before switching any production secrets. The restore script does not create cloud resources or change Render settings. A paused source project can instead be resumed from Supabase Dashboard; use the external backup if the project was deleted or cannot be recovered.
+
+This repository currently has no local PostgreSQL server, `pg_dump`, `pg_restore`, Supabase CLI, or Docker available. The backup/restore scripts can be syntax-checked here, but an actual separate-database restore test cannot be run until an isolated PostgreSQL test database and client tools are available. No remote backup or restore has been run.
+
+Backup references: [Supabase Free backup FAQ](https://supabase.com/kb/faqs/platform/free-plan-backups), [Supabase backups](https://supabase.com/docs/guides/platform/backups), [Supabase backup/restore guide](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore), [Postgres SSL verification](https://supabase.com/docs/guides/platform/ssl-enforcement), [Storage CLI copy](https://supabase.com/docs/reference/cli/supabase-storage-cp), [PostgreSQL `pg_dump`](https://www.postgresql.org/docs/current/app-pgdump.html), and [PostgreSQL `pg_restore`](https://www.postgresql.org/docs/current/app-pgrestore.html).
 
 Code changes are made on `deployment/postgresql-free`; after publishing that branch, review changes before merging. The Render service is configured for manual deploys. In Render, choose the service and deploy the latest commit only after reviewing the build. The database and private objects remain on Supabase when the app restarts or redeploys. If Supabase pauses from inactivity, resume the project from its dashboard; its data remains available within the documented restore window.
