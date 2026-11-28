@@ -1,0 +1,109 @@
+@using SchoolManagement.Services
+@{
+    ViewData["Title"] = "AI knowledge desk";
+    var documents = ViewBag.Documents as IReadOnlyList<RagDocumentRow> ?? [];
+}
+
+<div class="page-heading">
+    <div>
+        <span class="eyebrow">SCHOOL AI</span>
+        <h1>Knowledge desk</h1>
+        <p>Ask questions about school procedures and get answers grounded in your approved reference documents.</p>
+    </div>
+    <span class="status-pill @(ViewBag.IsConfigured ? "status-on" : "status-off")">
+        @(ViewBag.IsConfigured ? $"LLM ready · {ViewBag.ChatModel}" : "Search mode · no API key")
+    </span>
+</div>
+
+<div class="ai-grid">
+    <section class="panel ai-chat-panel">
+        <div class="panel-heading">
+            <div><h2>Ask the assistant</h2><p>Answers include source passages from your school library.</p></div>
+            <span class="ai-mark">✦ AI</span>
+        </div>
+        <div id="conversation" class="conversation" aria-live="polite">
+            <div class="assistant-message"><b>School assistant</b><p>Ask about a school policy, process, calendar, or staff procedure.</p></div>
+        </div>
+        <form id="question-form" class="question-form">
+            @Html.AntiForgeryToken()
+            <label class="visually-hidden" for="question">Your question</label>
+            <textarea id="question" name="Question" maxlength="2000" placeholder="For example: How do I correct an attendance entry?" required></textarea>
+            <button class="btn btn-primary" type="submit">Ask AI <span aria-hidden="true">↗</span></button>
+        </form>
+        <p id="ai-status" class="form-hint">Reference documents should contain school policies only. Do not upload student personal information.</p>
+    </section>
+
+    <aside class="panel library-panel">
+        <div class="panel-heading"><div><h2>Policy library</h2><p>Text, Markdown or CSV · up to 550 KB</p></div></div>
+        @if (ViewBag.IsManager)
+        {
+            <form id="upload-form" class="upload-form" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <label for="document-title">Document title</label>
+                <input id="document-title" name="title" class="form-control" maxlength="180" placeholder="Attendance policy" />
+                <label for="document-file">Choose a policy file</label>
+                <input id="document-file" name="file" type="file" class="form-control" accept=".txt,.md,.csv" required />
+                <button class="btn btn-outline-primary" type="submit">Add to library</button>
+            </form>
+        }
+        <div id="document-list" class="document-list">
+            @if (documents.Count == 0)
+            {
+                <p class="empty-state">No policy documents have been added yet.</p>
+            }
+            @foreach (var document in documents)
+            {
+                <div class="document-row" data-id="@document.Id">
+                    <div><strong>@document.Title</strong><small>@document.FileName · @document.ChunkCount passages</small></div>
+                    @if (ViewBag.IsManager)
+                    {
+                        <button type="button" class="icon-button delete-document" aria-label="Remove @document.Title" data-id="@document.Id">×</button>
+                    }
+                </div>
+            }
+        </div>
+    </aside>
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+    const conversation = document.getElementById('conversation');
+    const status = document.getElementById('ai-status');
+    const esc = value => { const e = document.createElement('span'); e.textContent = value ?? ''; return e.innerHTML; };
+    const addMessage = (kind, title, body, sources = []) => {
+        const node = document.createElement('div'); node.className = `${kind}-message`;
+        node.innerHTML = `<b>${esc(title)}</b><p>${esc(body).replaceAll('\n','<br>')}</p>` + (sources.length ? `<small>Sources: ${sources.map(s => `${esc(s.title)} · passage ${s.passage}`).join('; ')}</small>` : '');
+        conversation.append(node); node.scrollIntoView({ behavior: 'smooth', block: 'end' }); return node;
+    };
+    document.getElementById('question-form').addEventListener('submit', async event => {
+        event.preventDefault(); const field = document.getElementById('question'); const question = field.value.trim(); if (!question) return;
+        addMessage('user', 'You', question); field.value = ''; status.textContent = 'Searching school policy references…';
+        const pending = addMessage('assistant', 'School assistant', 'Preparing a grounded response…');
+        try {
+            const response = await fetch('/api/ai/ask', { method:'POST', headers:{'Content-Type':'application/json','RequestVerificationToken':token}, body:JSON.stringify({question}) });
+            const payload = await response.json(); pending.remove();
+            if (!response.ok) throw new Error(payload.detail || payload.message || 'The assistant request failed.');
+            addMessage('assistant', payload.configured ? 'AI answer' : 'Policy search', payload.answer, payload.sources || []);
+            status.textContent = payload.configured ? 'Answer generated from retrieved policy passages.' : 'Search mode is active. Configure an API key for generated answers.';
+        } catch(error) { pending.remove(); addMessage('assistant','Request unavailable',error.message); status.textContent = 'Please check the connection and try again.'; }
+    });
+    const upload = document.getElementById('upload-form');
+    if (upload) upload.addEventListener('submit', async event => {
+        event.preventDefault(); status.textContent = 'Indexing document…';
+        try {
+            const response = await fetch('/api/ai/documents', { method:'POST', headers:{'RequestVerificationToken':token}, body:new FormData(upload) });
+            const payload = await response.json(); if (!response.ok) throw new Error(payload.message || 'Upload failed.');
+            location.reload();
+        } catch(error) { status.textContent = error.message; }
+    });
+    document.getElementById('document-list').addEventListener('click', async event => {
+        const button = event.target.closest('.delete-document'); if (!button) return;
+        if (!confirm('Remove this policy document and its indexed passages?')) return;
+        const response = await fetch(`/api/ai/documents/${button.dataset.id}`, {method:'DELETE', headers:{'RequestVerificationToken':token}});
+        if (response.ok) button.closest('.document-row').remove(); else status.textContent = 'The document could not be removed.';
+    });
+})();
+</script>
+}
