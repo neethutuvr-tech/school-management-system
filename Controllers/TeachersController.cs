@@ -1,5 +1,8 @@
 ﻿
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
+using System.Text;
+using System.Text.Encodings.Web;
 using SchoolManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,15 +20,21 @@ namespace SchoolManagement.Controllers
 
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly PhotoStorageService _photos;
+        private readonly IEmailSender _emailSender;
+        private readonly ILogger<TeachersController> _logger;
 
         public TeachersController(
      SchoolDbContext context,
      UserManager<ApplicationUser> userManager,
-     PhotoStorageService photos)
+     PhotoStorageService photos,
+     IEmailSender emailSender,
+     ILogger<TeachersController> logger)
         {
             _context = context;
             _userManager = userManager;
             _photos = photos;
+            _emailSender = emailSender;
+            _logger = logger;
 
         }
 
