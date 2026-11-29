@@ -55,7 +55,24 @@ namespace SchoolManagement.Controllers
             var result = await _studentRegistration.RegisterAsync(model, ct);
             if (result.Succeeded)
             {
-                TempData["Success"] = "Your student account has been created. You can now sign in.";
+                var registeredUser = await _userManager.FindByEmailAsync(model.Email.Trim());
+                if (registeredUser is not null)
+                {
+                    var token = await _userManager.GenerateEmailConfirmationTokenAsync(registeredUser);
+                    var encoded = WebEncoders.Base64UrlEncode(System.Text.Encoding.UTF8.GetBytes(token));
+                    var callback = Url.Action(nameof(ConfirmEmail), "Account", new { userId = registeredUser.Id, code = encoded }, Request.Scheme);
+                    try
+                    {
+                        await _emailSender.SendAsync(registeredUser.Email!, "Confirm your school account email",
+                            $"<p>Confirm your email address by following this link:</p><p><a href=\"{HtmlEncoder.Default.Encode(callback ?? string.Empty)}\">Confirm email</a></p>", ct);
+                        TempData["Success"] = "Your student account was created. Check your email for the confirmation link before signing in.";
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Student registration confirmation email delivery failed.");
+                        TempData["Success"] = "Your student account was created, but confirmation email delivery is not available. Contact the school office.";
+                    }
+                }
                 return RedirectToAction(nameof(Login));
             }
 
