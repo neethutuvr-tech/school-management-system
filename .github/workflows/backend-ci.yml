@@ -1,0 +1,43 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - deployment/postgresql-free
+  pull_request:
+    branches:
+      - deployment/postgresql-free
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore dependencies
+        run: dotnet restore SchoolManagement.csproj
+
+      - name: Build Release
+        run: dotnet build SchoolManagement.csproj --configuration Release --no-restore
+
+      - name: Run automated test projects when present
+        shell: bash
+        run: |
+          mapfile -t projects < <(find . -type f \\( -name '*Tests.csproj' -o -name '*Test.csproj' \\) -not -path '*/bin/*' -not -path '*/obj/*' | sort)
+          if [ "${#projects[@]}" -eq 0 ]; then
+            echo "::warning::No automated test project exists in this repository; no test suite was run."
+            exit 0
+          fi
+          for project in "${projects[@]}"; do
+            dotnet test "$project" --configuration Release
+          done
