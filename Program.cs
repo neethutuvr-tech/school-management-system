@@ -44,7 +44,7 @@ if (usePostgreSql)
     // persistent EF Core connection pool used by this web service.
     var postgresOptions = new NpgsqlConnectionStringBuilder(connectionString)
     {
-        SslMode = SslMode.VerifyFull,
+        SslMode = isRenderProduction ? SslMode.VerifyFull : parsedPostgresConnection.SslMode,
         // Supabase password authentication uses TLS; do not probe for optional
         // Kerberos/GSS libraries that are not part of the slim ASP.NET runtime.
         // This does not weaken TLS or certificate validation.
