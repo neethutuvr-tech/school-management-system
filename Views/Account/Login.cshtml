@@ -8,6 +8,7 @@
     <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
     <div class="mb-3"><label asp-for="Email" class="form-label">Email or admission number</label><input asp-for="Email" class="form-control" placeholder="name@school.org or admission number" autocomplete="username" /><span asp-validation-for="Email" class="text-danger"></span></div>
     <div class="mb-3"><label asp-for="Password" class="form-label">Password</label><input asp-for="Password" class="form-control" placeholder="Your password" autocomplete="current-password" /><span asp-validation-for="Password" class="text-danger"></span></div>
+    <div class="mb-3 text-end"><a asp-action="ForgotPassword">Forgot your password?</a></div>
     <div class="form-check mb-4"><input asp-for="RememberMe" class="form-check-input" /><label asp-for="RememberMe" class="form-check-label">Remember me</label></div>
     <button class="btn btn-primary w-100" type="submit">Sign in</button>
 </form><p class="auth-switch">Student? <a asp-action="Register">Register with a school-issued code</a>.</p></section></div>
