@@ -121,6 +121,82 @@ namespace SchoolManagement.Controllers
             return View(model);
         }
 
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult ForgotPassword() => View();
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ForgotPassword(string? email, CancellationToken ct)
+        {
+            if (!string.IsNullOrWhiteSpace(email))
+            {
+                var user = await _userManager.FindByEmailAsync(email.Trim());
+                if (user is not null && await _userManager.IsEmailConfirmedAsync(user))
+                {
+                    var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+                    var encoded = WebEncoders.Base64UrlEncode(System.Text.Encoding.UTF8.GetBytes(token));
+                    var callback = Url.Action(nameof(ResetPassword), "Account", new { userId = user.Id, code = encoded }, Request.Scheme);
+                    try
+                    {
+                        await _emailSender.SendAsync(user.Email!, "Reset your school account password",
+                            $"<p>Use this link to reset your password:</p><p><a href=\"{HtmlEncoder.Default.Encode(callback ?? string.Empty)}\">Reset password</a></p><p>If you did not request this, ignore this message.</p>", ct);
+                    }
+                    catch (Exception ex) { _logger.LogError(ex, "Password reset email delivery failed."); }
+                }
+            }
+            return View("ForgotPasswordConfirmation");
+        }
+
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult ResetPassword(string? code, string? userId)
+        {
+            if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(userId)) return BadRequest();
+            return View(new ResetPasswordViewModel { Code = code, UserId = userId });
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model)
+        {
+            if (!ModelState.IsValid) return View(model);
+            var user = await _userManager.FindByIdAsync(model.UserId);
+            if (user is null || !await _userManager.IsEmailConfirmedAsync(user))
+                return RedirectToAction(nameof(ResetPasswordConfirmation));
+            try
+            {
+                var token = System.Text.Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(model.Code));
+                var result = await _userManager.ResetPasswordAsync(user, token, model.Password);
+                if (result.Succeeded) return RedirectToAction(nameof(ResetPasswordConfirmation));
+                foreach (var error in result.Errors) ModelState.AddModelError(string.Empty, error.Description);
+            }
+            catch (FormatException) { ModelState.AddModelError(string.Empty, "The password reset link is invalid or expired."); }
+            return View(model);
+        }
+
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult ResetPasswordConfirmation() => View();
+
+        [AllowAnonymous]
+        [HttpGet]
+        public async Task<IActionResult> ConfirmEmail(string? userId, string? code)
+        {
+            if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(code)) return BadRequest();
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null) return NotFound();
+            try
+            {
+                var token = System.Text.Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(code));
+                var result = await _userManager.ConfirmEmailAsync(user, token);
+                return View("ConfirmEmail", result.Succeeded);
+            }
+            catch (FormatException) { return View("ConfirmEmail", false); }
+        }
+
         [Authorize]
         [HttpPost]
         [ValidateAntiForgeryToken]
