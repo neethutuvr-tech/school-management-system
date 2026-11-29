@@ -55,6 +55,12 @@ jobs:
 
       - name: Run automated test projects when present
         env:
+          # Minimal hosting reads these during WebApplication.CreateBuilder;
+          # ConfigureWebHost's later configuration callback is too late for
+          # Program.cs provider selection.
+          Database__Provider: PostgreSql
+          ConnectionStrings__PostgreSql: "Host=localhost;Port=5432;Database=schoolhouse_test;Username=schooltest;Password=schooltest;SSL Mode=Disable"
+          DATA_PROTECTION_PERSIST_TO_POSTGRES: "false"
           TEST_POSTGRES_CONNECTION: "Host=localhost;Port=5432;Database=schoolhouse_test;Username=schooltest;Password=schooltest;SSL Mode=Disable"
         shell: bash
         run: |
