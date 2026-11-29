@@ -159,7 +159,13 @@ using (var scope = app.Services.CreateScope())
             {
                 var roleResult = await roleManager.CreateAsync(new IdentityRole(role));
                 if (!roleResult.Succeeded)
-                    throw new InvalidOperationException($"Could not create the {role} role: {string.Join("; ", roleResult.Errors.Select(x => x.Description))}");
+                {
+                    app.Logger.LogError("Identity role creation failed for {RoleName}. Identity error codes: {IdentityErrorCodes}", role, GetIdentityErrorCodes(roleResult));
+                    if (!await roleManager.RoleExistsAsync(role))
+                        throw new InvalidOperationException($"Could not create the {role} role. Review Identity error codes in the application logs.");
+
+                    app.Logger.LogInformation("Reusing the role created by another startup for {RoleName}.", role);
+                }
             }
         }
 
@@ -204,7 +210,10 @@ using (var scope = app.Services.CreateScope())
                 if (!roleResult.Succeeded)
                 {
                     app.Logger.LogError("Bootstrap admin role assignment failed. ASP.NET Identity error codes: {IdentityErrorCodes}", GetIdentityErrorCodes(roleResult));
-                    throw new InvalidOperationException("The configured bootstrap admin could not be assigned the Admin role. Review Identity error codes in the application logs.");
+                    if (!await userManager.IsInRoleAsync(admin, "Admin"))
+                        throw new InvalidOperationException("The configured bootstrap admin could not be assigned the Admin role. Review Identity error codes in the application logs.");
+
+                    app.Logger.LogInformation("The bootstrap admin received the Admin role during a concurrent startup.");
                 }
             }
         }
