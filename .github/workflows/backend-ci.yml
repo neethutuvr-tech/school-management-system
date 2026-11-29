@@ -33,11 +33,14 @@ jobs:
       - name: Run automated test projects when present
         shell: bash
         run: |
-          mapfile -t projects < <(find . -type f \\( -name '*Tests.csproj' -o -name '*Test.csproj' \\) -not -path '*/bin/*' -not -path '*/obj/*' | sort)
-          if [ "${#projects[@]}" -eq 0 ]; then
+          {
+            find . -type f -name '*Tests.csproj' -not -path '*/bin/*' -not -path '*/obj/*'
+            find . -type f -name '*Test.csproj' -not -path '*/bin/*' -not -path '*/obj/*'
+          } | sort -u > /tmp/test-projects.txt
+          if [ ! -s /tmp/test-projects.txt ]; then
             echo "::warning::No automated test project exists in this repository; no test suite was run."
             exit 0
           fi
-          for project in "${projects[@]}"; do
+          while IFS= read -r project; do
             dotnet test "$project" --configuration Release
-          done
+          done < /tmp/test-projects.txt
