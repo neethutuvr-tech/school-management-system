@@ -20,6 +20,8 @@ services:
         value: "true"
       - key: ConnectionStrings__PostgreSql
         sync: false
+      - key: SUPABASE_ROOT_CA_BASE64
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_STORAGE_BUCKET

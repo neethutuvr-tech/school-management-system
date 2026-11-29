@@ -25,6 +25,10 @@ if (usePostgreSql)
     var postgresOptions = new NpgsqlConnectionStringBuilder(connectionString)
     {
         SslMode = SslMode.VerifyFull,
+        // Supabase password authentication uses TLS; do not probe for optional
+        // Kerberos/GSS libraries that are not part of the slim ASP.NET runtime.
+        // This does not weaken TLS or certificate validation.
+        GssEncryptionMode = GssEncryptionMode.Disable,
         MaxPoolSize = 5,
         MinPoolSize = 0,
         Timeout = 15,
@@ -32,10 +36,24 @@ if (usePostgreSql)
         ApplicationName = "SchoolManagement"
     };
     var rootCertificateBase64 = builder.Configuration["SUPABASE_ROOT_CA_BASE64"];
+    if (builder.Environment.IsProduction() && string.IsNullOrWhiteSpace(rootCertificateBase64))
+        throw new InvalidOperationException(
+            "Set SUPABASE_ROOT_CA_BASE64 to the Supabase database root CA certificate encoded as base64.");
+
     if (!string.IsNullOrWhiteSpace(rootCertificateBase64))
     {
+        byte[] rootCertificateBytes;
+        try
+        {
+            rootCertificateBytes = Convert.FromBase64String(rootCertificateBase64);
+        }
+        catch (FormatException ex)
+        {
+            throw new InvalidOperationException("SUPABASE_ROOT_CA_BASE64 is not valid base64.", ex);
+        }
+
         var rootCertificatePath = Path.Combine(Path.GetTempPath(), "supabase-root-ca.pem");
-        await File.WriteAllBytesAsync(rootCertificatePath, Convert.FromBase64String(rootCertificateBase64));
+        await File.WriteAllBytesAsync(rootCertificatePath, rootCertificateBytes);
         postgresOptions.RootCertificate = rootCertificatePath;
     }
 
