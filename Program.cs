@@ -343,7 +343,7 @@ static async Task<IResult> CheckDatabaseHealth(SchoolDbContext db, CancellationT
     {
         // Readiness executes a real query through the same DbContext registration
         // used by Identity and the MVC controllers.
-        await db.Database.SqlQueryRaw<int>("SELECT 1 AS Value").SingleAsync(ct);
+        await db.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").SingleAsync(ct);
         return Results.Ok(new { status = "ready", database = "reachable" });
     }
     catch
