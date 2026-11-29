@@ -1,0 +1,14 @@
+@model SchoolManagement.Models.Subject
+@{
+    ViewData["Title"] = "Delete subject";
+}
+<section class="panel registration-code-result">
+    <span class="eyebrow">SUBJECT CATALOG</span>
+    <h1>Delete @Model.Name?</h1>
+    <p>This removes the unused subject record for code <strong>@Model.Code</strong>. Subjects with class mappings must be deactivated to retain academic history.</p>
+    <form asp-action="Delete" method="post" class="form-actions">
+        <input type="hidden" name="id" value="@Model.SubjectId" />
+        <a asp-action="Index" class="btn btn-light">Cancel</a>
+        <button type="submit" class="btn btn-danger">Delete subject</button>
+    </form>
+</section>

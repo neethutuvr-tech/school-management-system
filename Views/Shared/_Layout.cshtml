@@ -15,6 +15,7 @@
     <title>@ViewData["Title"] · Schoolhouse</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/schoolhouse.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/SchoolManagement.styles.css" asp-append-version="true" />
 </head>
 <body>
@@ -54,7 +55,12 @@
                 }
                 else
                 {
-                    <div class="ms-auto"><a class="btn btn-primary" asp-controller="Account" asp-action="Login">Staff sign in</a></div>
+                    <ul class="navbar-nav me-auto app-nav guest-nav">
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Index">Home</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Index" asp-fragment="about">About</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Index" asp-fragment="features">Features</a></li>
+                    </ul>
+                    <div class="account-actions ms-lg-auto"><a class="btn btn-outline-primary" asp-controller="Account" asp-action="Register">Student registration</a><a class="btn btn-primary" asp-controller="Account" asp-action="Login">Sign in</a></div>
                 }
             </div>
         </nav>
@@ -95,7 +101,7 @@
             @RenderBody()
         </main>
     </div>
-    <footer class="app-footer"><div class="container-xl"><span>Schoolhouse · School operations, kept clear.</span><a asp-controller="Home" asp-action="Privacy">Privacy</a></div></footer>
+    <footer class="app-footer"><div class="container-xl"><span>Schoolhouse · School operations, kept clear.</span><nav aria-label="Footer"><a asp-controller="Home" asp-action="Index">Home</a><a asp-controller="Home" asp-action="Privacy">Privacy</a><a asp-controller="Account" asp-action="Login">Sign in</a></nav></div></footer>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

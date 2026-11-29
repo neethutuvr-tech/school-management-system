@@ -1,39 +1,12 @@
-﻿@model SchoolManagement.Models.Student
-
+@model SchoolManagement.ViewModels.StudentDetailsViewModel
 @{
-    ViewData["Title"] = "Student Details";
+    ViewData["Title"] = "Student details";
+    var student = Model.Student;
 }
-
-<div class="container mt-4">
-
-    <h2>Student Details</h2>
-
-    <div class="card shadow p-4 mt-3">
-
-        <h4>@Model.StudentName</h4>
-
-        <hr />
-
-        <p><strong>Student ID:</strong> @Model.StudentId</p>
-        <p><strong>Admission Number:</strong> @Model.AdmissionNumber</p>
-        <p><strong>Age:</strong> @Model.Age</p>
-        <p><strong>Gender:</strong> @Model.Gender</p>
-        <p>
-            <strong>Class:</strong>
-            @(Model.Class?.ClassName ?? "Not assigned")
-        </p>
-        <p>
-            <strong>Section:</strong>
-            @(Model.Class?.Section ?? "Not assigned")
-        </p>
-
-        <a asp-action="Edit"
-           asp-route-id="@Model.StudentId"
-           class="btn btn-warning">Edit</a>
-
-        <a asp-action="Index"
-           class="btn btn-secondary">Back</a>
-
-    </div>
-
-</div>
+<div class="page-heading"><div><span class="eyebrow">STUDENT RECORD</span><h1>@student.StudentName</h1><p>Admission @student.AdmissionNumber · @(student.Class?.ClassName ?? "No class") · @(student.Class?.Section ?? "No section")</p></div><div class="form-actions"><a asp-action="Edit" asp-route-id="@student.StudentId" class="btn btn-outline-primary">Edit profile</a><a asp-action="Index" class="btn btn-light">Back to students</a></div></div>
+@if (TempData["Error"] is string error) { <div class="alert alert-danger">@error</div> }
+<section class="panel"><div class="panel-heading"><div><h2>Profile</h2><p>Student ID @student.StudentId · @(student.IsActive ? "Active" : "Archived")</p></div>@if (student.IsActive && !(ViewBag.HasLogin as bool? ?? false)) { <form asp-action="CreateRegistrationCode" method="post"><input type="hidden" name="id" value="@student.StudentId" /><button class="btn btn-outline-success" type="submit">Issue registration code</button></form> }</div><div class="profile-facts"><div><small>Age</small><strong>@(student.Age?.ToString() ?? "Not provided")</strong></div><div><small>Gender</small><strong>@(student.Gender ?? "Not provided")</strong></div><div><small>Admission number</small><strong>@student.AdmissionNumber</strong></div><div><small>Class</small><strong>@(student.Class is null ? "Not assigned" : $"{student.Class.ClassName} · {student.Class.Section}")</strong></div></div></section>
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Academic history</h2><p>Enrollments, results and attendance remain associated with each school year.</p></div></div>
+@if (Model.Enrollments.Count == 0) { <div class="empty-state">No enrollment history has been recorded.</div> }
+else { @foreach (var enrollment in Model.Enrollments) { <div class="history-year"><h3>@enrollment.AcademicYear?.Name <span class="status-pill @(enrollment.Status == SchoolManagement.Models.EnrollmentStatus.Active ? "status-on" : "status-off")">@enrollment.Status</span></h3><p>@enrollment.Section?.Class?.ClassName · @enrollment.Section?.Name · Roll @enrollment.RollNumber</p><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Date</th><th>Record</th><th>Details</th></tr></thead><tbody>@foreach (var mark in enrollment.Marks.OrderByDescending(x => x.UpdatedAtUtc)) { <tr><td>@mark.UpdatedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td>Mark</td><td>@mark.ExamSubject?.Exam?.Name · @mark.ExamSubject?.ClassSubject?.Subject?.Name: @mark.MarksObtained / @mark.ExamSubject?.MaximumMarks</td></tr> } @foreach (var record in enrollment.Attendance.OrderByDescending(x => x.Date)) { <tr><td>@record.Date.ToString("dd MMM yyyy")</td><td>Attendance</td><td>@record.Status @if (!string.IsNullOrWhiteSpace(record.Note)) { <span>· @record.Note</span> }</td></tr> }</tbody></table></div></div> } }
+</section>

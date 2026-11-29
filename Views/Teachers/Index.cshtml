@@ -17,4 +17,5 @@
 }
 </tbody></table></div>
 @if (!Model.Any()) { <div class="empty-state">No matching teachers were found.</div> }
+<div class="pagination-strip"><span>Showing page @ViewBag.Page of @ViewBag.PageCount · @ViewBag.TotalCount records</span><nav aria-label="Teacher pages"><a class="btn btn-sm btn-light @((int)ViewBag.Page <= 1 ? "disabled" : "")" asp-action="Index" asp-route-searchString="@ViewBag.SearchString" asp-route-page="@((int)ViewBag.Page - 1)">Previous</a><a class="btn btn-sm btn-light @((int)ViewBag.Page >= (int)ViewBag.PageCount ? "disabled" : "")" asp-action="Index" asp-route-searchString="@ViewBag.SearchString" asp-route-page="@((int)ViewBag.Page + 1)">Next</a></nav></div>
 </section>

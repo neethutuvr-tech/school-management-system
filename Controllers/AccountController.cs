@@ -2,9 +2,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Data;
 using SchoolManagement.Models;
+using SchoolManagement.Services;
 using SchoolManagement.ViewModels;
 
 namespace SchoolManagement.Controllers
@@ -14,12 +16,14 @@ namespace SchoolManagement.Controllers
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SchoolDbContext _context;
+        private readonly StudentRegistrationService _studentRegistration;
 
-        public AccountController(SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager, SchoolDbContext context)
+        public AccountController(SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager, SchoolDbContext context, StudentRegistrationService studentRegistration)
         {
             _signInManager = signInManager;
             _userManager = userManager;
             _context = context;
+            _studentRegistration = studentRegistration;
         }
 
         [AllowAnonymous]
@@ -28,6 +32,38 @@ namespace SchoolManagement.Controllers
         {
             ViewData["ReturnUrl"] = returnUrl;
             return View();
+        }
+
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult Register() => View(new StudentRegistrationViewModel());
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [EnableRateLimiting("registration")]
+        public async Task<IActionResult> Register(StudentRegistrationViewModel model, CancellationToken ct)
+        {
+            if (!ModelState.IsValid) return View(model);
+
+            var result = await _studentRegistration.RegisterAsync(model, ct);
+            if (result.Succeeded)
+            {
+                TempData["Success"] = "Your student account has been created. You can now sign in.";
+                return RedirectToAction(nameof(Login));
+            }
+
+            if (result.ValidationErrors is { Count: > 0 })
+            {
+                foreach (var message in result.ValidationErrors)
+                    ModelState.AddModelError(nameof(model.Password), message);
+            }
+            else
+                ModelState.AddModelError(string.Empty, result.Message ?? "Registration could not be completed.");
+
+            model.Password = string.Empty;
+            model.ConfirmPassword = string.Empty;
+            return View(model);
         }
 
         [AllowAnonymous]

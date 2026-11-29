@@ -1,0 +1,21 @@
+@model SchoolManagement.Models.Student
+@{
+    ViewData["Title"] = "Student registration code";
+}
+<section class="panel registration-code-result">
+    <span class="eyebrow">ONE-TIME STUDENT ACCESS</span>
+    <h1>Registration code created</h1>
+    <p>Give this code directly to <strong>@Model.StudentName</strong>. It can be used once and expires at @(((DateTimeOffset)ViewBag.ExpiresAt).ToLocalTime().ToString("g")); it is not saved or shown again.</p>
+    <label class="form-label" for="registration-code">School-issued code</label>
+    <textarea id="registration-code" class="form-control registration-code-input" rows="4" readonly>@ViewBag.RegistrationCode</textarea>
+    <div class="form-actions"><a class="btn btn-outline-secondary" asp-controller="Students" asp-action="Details" asp-route-id="@Model.StudentId">Return to student</a><button class="btn btn-primary" type="button" id="copy-registration-code">Copy code</button></div>
+</section>
+@section Scripts {
+    <script>
+        document.getElementById('copy-registration-code')?.addEventListener('click', async () => {
+            const field = document.getElementById('registration-code');
+            await navigator.clipboard.writeText(field.value);
+            document.getElementById('copy-registration-code').textContent = 'Copied';
+        });
+    </script>
+}

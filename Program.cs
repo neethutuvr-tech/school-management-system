@@ -76,6 +76,7 @@ else
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {
+    options.User.RequireUniqueEmail = true;
     options.Password.RequiredLength = 12;
     options.Password.RequireDigit = true;
     options.Password.RequireUppercase = true;
@@ -114,6 +115,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddControllersWithViews();
 builder.Services.AddHttpClient<PhotoStorageService>();
+builder.Services.AddScoped<StudentRegistrationService>();
 builder.Services.AddHttpClient<IRagService, OpenAiRagService>(client =>
     client.Timeout = TimeSpan.FromSeconds(45));
 builder.Services.AddRateLimiter(options =>
@@ -128,6 +130,17 @@ builder.Services.AddRateLimiter(options =>
         {
             PermitLimit = 10,
             Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+    });
+    options.AddPolicy("registration", context =>
+    {
+        var partition = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(partition, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(15),
             QueueLimit = 0,
             AutoReplenishment = true
         });

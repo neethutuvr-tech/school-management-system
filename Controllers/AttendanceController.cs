@@ -43,6 +43,7 @@ public sealed class AttendanceController(SchoolDbContext db) : Controller
             Rows = roster.Select(x => new AttendanceEntryRowViewModel
             {
                 EnrollmentId = x.EnrollmentId,
+                AttendanceRecordId = saved.TryGetValue(x.EnrollmentId, out var savedRecord) ? savedRecord.AttendanceRecordId : null,
                 StudentName = x.Student?.StudentName ?? "Student",
                 AdmissionNumber = x.Student?.AdmissionNumber ?? string.Empty,
                 RollNumber = x.RollNumber,
@@ -55,7 +56,7 @@ public sealed class AttendanceController(SchoolDbContext db) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Save(AttendanceSubmission input, CancellationToken ct)
     {
-        if (!ModelState.IsValid || input.Date > DateOnly.FromDateTime(DateTime.Today))
+        if (!ModelState.IsValid || input.Date > DateOnly.FromDateTime(DateTime.Today) || input.Rows is null || input.Rows.Count == 0 || input.Rows.Select(x => x.EnrollmentId).Distinct().Count() != input.Rows.Count)
         {
             TempData["Error"] = "Choose a valid date and section before saving attendance.";
             return RedirectToAction(nameof(Index), new { input.SectionId, input.AcademicYearId, date = input.Date });
@@ -66,10 +67,14 @@ public sealed class AttendanceController(SchoolDbContext db) : Controller
             if (teacherId is null || !await db.TeacherAssignments.AnyAsync(a => a.TeacherId == teacherId && a.AcademicYearId == input.AcademicYearId && a.ClassSubject!.ClassId == db.Sections.Where(s => s.SectionId == input.SectionId).Select(s => s.ClassId).FirstOrDefault(), ct)) return Forbid();
         }
         var roster = await db.Enrollments.Where(x => x.AcademicYearId == input.AcademicYearId && x.SectionId == input.SectionId && x.Status == EnrollmentStatus.Active).ToDictionaryAsync(x => x.EnrollmentId, ct);
+        if (input.Rows.Any(row => !roster.ContainsKey(row.EnrollmentId) || !Enum.IsDefined(row.Status)))
+        {
+            TempData["Error"] = "The attendance form contains a student or status outside the selected roster. No changes were saved.";
+            return RedirectToAction(nameof(Index), new { input.SectionId, input.AcademicYearId, date = input.Date });
+        }
         foreach (var row in input.Rows)
         {
             if (!roster.TryGetValue(row.EnrollmentId, out var enrollment)) continue;
-            if (!Enum.IsDefined(row.Status)) continue;
             var record = await db.Attendance.SingleOrDefaultAsync(x => x.EnrollmentId == enrollment.EnrollmentId && x.Date == input.Date, ct);
             if (record is null)
             {
@@ -85,6 +90,29 @@ public sealed class AttendanceController(SchoolDbContext db) : Controller
         await db.SaveChangesAsync(ct);
         TempData["Success"] = $"Attendance saved for {input.Rows.Count} roster entries. Existing entries for this date were corrected.";
         return RedirectToAction(nameof(Index), new { input.SectionId, input.AcademicYearId, date = input.Date });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        var record = await db.Attendance.Include(x => x.Enrollment)!.ThenInclude(x => x!.Section)
+            .SingleOrDefaultAsync(x => x.AttendanceRecordId == id, ct);
+        if (record is null || record.Enrollment is null || record.Enrollment.Section is null) return NotFound();
+        if (User.IsInRole("Teacher"))
+        {
+            var teacherId = await CurrentTeacherIdAsync(ct);
+            var authorized = teacherId is not null && await db.TeacherAssignments.AnyAsync(a =>
+                a.TeacherId == teacherId && a.AcademicYearId == record.Enrollment.AcademicYearId &&
+                a.ClassSubject!.ClassId == record.Enrollment.Section.ClassId, ct);
+            if (!authorized) return Forbid();
+        }
+        var sectionId = record.Enrollment.SectionId;
+        var academicYearId = record.Enrollment.AcademicYearId;
+        var date = record.Date;
+        db.Attendance.Remove(record);
+        await db.SaveChangesAsync(ct);
+        TempData["Success"] = "The selected attendance record was removed.";
+        return RedirectToAction(nameof(Index), new { sectionId, academicYearId, date });
     }
 
     private async Task<int?> CurrentTeacherIdAsync(CancellationToken ct)

@@ -16,12 +16,14 @@ namespace SchoolManagement.Controllers
         private readonly SchoolDbContext _context;
         private readonly PhotoStorageService _photos;
         private readonly UserManager<ApplicationUser> _userManager;
+        private readonly StudentRegistrationService _registration;
 
-        public StudentsController(SchoolDbContext context, PhotoStorageService photos, UserManager<ApplicationUser> userManager)
+        public StudentsController(SchoolDbContext context, PhotoStorageService photos, UserManager<ApplicationUser> userManager, StudentRegistrationService registration)
         {
             _context = context;
             _photos = photos;
             _userManager = userManager;
+            _registration = registration;
         }
 
         // Load classes into dropdown
@@ -40,7 +42,7 @@ namespace SchoolManagement.Controllers
         }
 
         // READ: Display all students and search
-        public async Task<IActionResult> Index(string? searchString, bool includeArchived = false)
+        public async Task<IActionResult> Index(string? searchString, bool includeArchived = false, int page = 1)
         {
             var students = _context.Students
                 .Include(s => s.Class)
@@ -49,6 +51,7 @@ namespace SchoolManagement.Controllers
 
             if (!includeArchived) students = students.Where(s => s.IsActive);
 
+            searchString = searchString?.Trim();
             if (!string.IsNullOrWhiteSpace(searchString))
             {
                 students = students.Where(s =>
@@ -58,10 +61,20 @@ namespace SchoolManagement.Controllers
 
             ViewBag.SearchString = searchString;
             ViewBag.IncludeArchived = includeArchived;
+            const int pageSize = 25;
+            var totalCount = await students.CountAsync();
+            var pageCount = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+            page = Math.Clamp(page, 1, pageCount);
+            ViewBag.Page = page;
+            ViewBag.PageCount = pageCount;
+            ViewBag.TotalCount = totalCount;
             ViewBag.LinkedStudentIds = (await _context.Users.AsNoTracking().Where(u => u.StudentId != null).Select(u => u.StudentId!.Value).ToListAsync()).ToHashSet();
 
             return View(await students
                 .OrderBy(s => s.StudentName)
+                .ThenBy(s => s.StudentId)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync());
         }
 
@@ -71,15 +84,24 @@ namespace SchoolManagement.Controllers
             if (id == null)
                 return NotFound();
 
-            var student = await _context.Students
-                .Include(s => s.Class)
-                .AsNoTracking()
+            var student = await _context.Students.AsNoTracking().Include(s => s.Class)
                 .FirstOrDefaultAsync(s => s.StudentId == id);
 
             if (student == null)
                 return NotFound();
 
-            return View(student);
+            var enrollments = await _context.Enrollments.AsNoTracking()
+                .Include(x => x.Section)!.ThenInclude(x => x!.Class)
+                .Include(x => x.AcademicYear)
+                .Include(x => x.Attendance)
+                .Include(x => x.Marks).ThenInclude(x => x.ExamSubject)!.ThenInclude(x => x!.Exam)
+                .Include(x => x.Marks).ThenInclude(x => x.ExamSubject)!.ThenInclude(x => x!.ClassSubject)!.ThenInclude(x => x!.Subject)
+                .Where(x => x.StudentId == id)
+                .OrderByDescending(x => x.AcademicYear!.StartsOn)
+                .ToListAsync();
+            ViewBag.HasLogin = await _userManager.Users.AnyAsync(x => x.StudentId == id);
+
+            return View(new StudentDetailsViewModel { Student = student, Enrollments = enrollments });
         }
 
         // CREATE: Open form
@@ -95,7 +117,7 @@ namespace SchoolManagement.Controllers
         public async Task<IActionResult> Create(Student student, IFormFile? studentImage, CancellationToken cancellationToken)
         {
             student.StudentName = student.StudentName?.Trim() ?? string.Empty;
-            student.AdmissionNumber = student.AdmissionNumber?.Trim() ?? string.Empty;
+            student.AdmissionNumber = student.AdmissionNumber?.Trim().ToUpperInvariant() ?? string.Empty;
             if (!await _context.Classes.AnyAsync(
                 c => c.ClassId == student.ClassId))
             {
@@ -104,7 +126,7 @@ namespace SchoolManagement.Controllers
             }
 
             if (await _context.Students.AnyAsync(
-                s => s.AdmissionNumber == student.AdmissionNumber))
+                s => s.AdmissionNumber.ToUpper() == student.AdmissionNumber))
             {
                 ModelState.AddModelError(
                     "AdmissionNumber",
@@ -124,9 +146,11 @@ namespace SchoolManagement.Controllers
                     return View(student);
                 }
 
-                _context.Students.Add(student);
-                await _context.SaveChangesAsync();
-                await EnsureCurrentEnrollmentAsync(student);
+                    await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+                    _context.Students.Add(student);
+                    await _context.SaveChangesAsync(cancellationToken);
+                    await EnsureCurrentEnrollmentAsync(student, cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
 
                 TempData["Success"] = "Student added successfully!";
 
@@ -185,7 +209,7 @@ namespace SchoolManagement.Controllers
                 return NotFound();
 
             student.StudentName = student.StudentName?.Trim() ?? string.Empty;
-            student.AdmissionNumber = student.AdmissionNumber?.Trim() ?? string.Empty;
+            student.AdmissionNumber = student.AdmissionNumber?.Trim().ToUpperInvariant() ?? string.Empty;
             student.ImagePath = existingStudent.ImagePath;
 
             if (!await _context.Classes.AnyAsync(
@@ -196,13 +220,18 @@ namespace SchoolManagement.Controllers
             }
 
             if (await _context.Students.AnyAsync(
-                s => s.AdmissionNumber == student.AdmissionNumber &&
+                s => s.AdmissionNumber.ToUpper() == student.AdmissionNumber &&
                      s.StudentId != id))
             {
                 ModelState.AddModelError(
                     "AdmissionNumber",
                     "This admission number already exists.");
             }
+
+            var activeYearId = await _context.AcademicYears.Where(x => x.IsActive).Select(x => (int?)x.AcademicYearId).SingleOrDefaultAsync(cancellationToken);
+            if (activeYearId is int yearId && student.ClassId != existingStudent.ClassId &&
+                await _context.Enrollments.AnyAsync(x => x.StudentId == id && x.AcademicYearId == yearId && x.Status == EnrollmentStatus.Active, cancellationToken))
+                ModelState.AddModelError(nameof(student.ClassId), "Transfer this student through Academic setup so the current roster remains consistent.");
 
             if (ModelState.IsValid)
             {
@@ -224,8 +253,10 @@ namespace SchoolManagement.Controllers
                 existingStudent.Gender = student.Gender;
                 existingStudent.ClassId = student.ClassId;
 
-                await _context.SaveChangesAsync();
-                await EnsureCurrentEnrollmentAsync(existingStudent);
+                await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+                await EnsureCurrentEnrollmentAsync(existingStudent, cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
 
                 TempData["Success"] = "Student updated successfully!";
 
@@ -262,7 +293,7 @@ namespace SchoolManagement.Controllers
 
             if (student != null)
             {
-                await using var transaction = await _context.Database.BeginTransactionAsync();
+            await using var transaction = await _context.Database.BeginTransactionAsync();
                 student.IsActive = false;
                 foreach (var enrollment in student.Enrollments.Where(e => e.Status == EnrollmentStatus.Active))
                     enrollment.Status = EnrollmentStatus.Withdrawn;
@@ -354,41 +385,67 @@ namespace SchoolManagement.Controllers
                 ModelState.AddModelError(string.Empty, "This student already has a sign-in account or admission number in use.");
             if (!ModelState.IsValid) return View(model);
 
+            await using var transaction = await _context.Database.BeginTransactionAsync();
             var user = new ApplicationUser { UserName = $"student-{student.StudentId}", StudentId = student.StudentId, EmailConfirmed = false };
             var createResult = await _userManager.CreateAsync(user, model.Password);
             if (!createResult.Succeeded)
             {
+                await transaction.RollbackAsync();
                 foreach (var error in createResult.Errors) ModelState.AddModelError(string.Empty, error.Description);
                 return View(model);
             }
             var roleResult = await _userManager.AddToRoleAsync(user, "Student");
             if (!roleResult.Succeeded)
             {
-                await _userManager.DeleteAsync(user);
+                await transaction.RollbackAsync();
                 foreach (var error in roleResult.Errors) ModelState.AddModelError(string.Empty, error.Description);
                 return View(model);
             }
+            await transaction.CommitAsync();
             TempData["Success"] = "Student sign-in created. Share the admission number and initial password securely with the student or guardian.";
             return RedirectToAction(nameof(Index));
         }
 
-        private async Task EnsureCurrentEnrollmentAsync(Student student)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateRegistrationCode(int id, CancellationToken ct)
         {
-            var year = await _context.AcademicYears.SingleOrDefaultAsync(x => x.IsActive);
+            var result = await _registration.IssueCodeAsync(id, ct);
+            if (!result.Succeeded)
+            {
+                TempData["Error"] = result.Error;
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var student = await _context.Students.AsNoTracking().SingleOrDefaultAsync(x => x.StudentId == id, ct);
+            if (student is null) return NotFound();
+            ViewBag.RegistrationCode = result.Code;
+            ViewBag.ExpiresAt = result.ExpiresAt;
+            return View("RegistrationCode", student);
+        }
+
+        private async Task EnsureCurrentEnrollmentAsync(Student student, CancellationToken cancellationToken = default)
+        {
+            var year = await _context.AcademicYears.SingleOrDefaultAsync(x => x.IsActive, cancellationToken);
             if (year is null) return;
 
-            var schoolClass = await _context.Classes.SingleOrDefaultAsync(x => x.ClassId == student.ClassId);
+            // A profile edit must never move an already-enrolled student or
+            // relabel historical marks and attendance. Transfers use Academic.Enroll.
+            if (await _context.Enrollments.AnyAsync(x => x.StudentId == student.StudentId && x.AcademicYearId == year.AcademicYearId, cancellationToken))
+                return;
+
+            var schoolClass = await _context.Classes.SingleOrDefaultAsync(x => x.ClassId == student.ClassId, cancellationToken);
             if (schoolClass is null) return;
 
-            var section = await _context.Sections.SingleOrDefaultAsync(x => x.ClassId == schoolClass.ClassId);
+            var section = await _context.Sections.SingleOrDefaultAsync(x => x.ClassId == schoolClass.ClassId && x.Name == schoolClass.Section, cancellationToken);
             if (section is null)
             {
                 section = new SchoolSection { ClassId = schoolClass.ClassId, Name = schoolClass.Section, IsActive = true };
                 _context.Sections.Add(section);
-                await _context.SaveChangesAsync();
+                await _context.SaveChangesAsync(cancellationToken);
             }
 
-            var enrollment = await _context.Enrollments.SingleOrDefaultAsync(x => x.StudentId == student.StudentId && x.AcademicYearId == year.AcademicYearId);
+            var enrollment = await _context.Enrollments.SingleOrDefaultAsync(x => x.StudentId == student.StudentId && x.AcademicYearId == year.AcademicYearId, cancellationToken);
             if (enrollment is null)
             {
                 enrollment = new Enrollment
@@ -406,7 +463,7 @@ namespace SchoolManagement.Controllers
                 enrollment.SectionId = section.SectionId;
                 enrollment.Status = EnrollmentStatus.Active;
             }
-            await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync(cancellationToken);
         }
     }
 }

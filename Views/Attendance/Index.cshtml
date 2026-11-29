@@ -22,10 +22,10 @@
     {
         <form asp-action="Save" method="post">
             <input type="hidden" name="SectionId" value="@Model.SectionId" /><input type="hidden" name="AcademicYearId" value="@Model.AcademicYearId" /><input type="hidden" name="Date" value="@Model.Date.ToString("yyyy-MM-dd")" />
-            <div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Roll</th><th>Student</th><th>Admission no.</th><th>Attendance</th><th>Note</th></tr></thead><tbody>
+            <div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Roll</th><th>Student</th><th>Admission no.</th><th>Attendance</th><th>Note</th><th></th></tr></thead><tbody>
             @for (var i = 0; i < Model.Rows.Count; i++)
             {
-                <tr><td><input type="hidden" name="Rows[@i].EnrollmentId" value="@Model.Rows[i].EnrollmentId" />@Model.Rows[i].RollNumber</td><td><strong>@Model.Rows[i].StudentName</strong></td><td>@Model.Rows[i].AdmissionNumber</td><td><select asp-for="Rows[i].Status" asp-items="Html.GetEnumSelectList<SchoolManagement.Models.AttendanceStatus>()" class="form-select status-select"></select></td><td><input class="form-control" name="Rows[@i].Note" value="@Model.Rows[i].Note" maxlength="240" placeholder="Optional" /></td></tr>
+                <tr><td><input type="hidden" name="Rows[@i].EnrollmentId" value="@Model.Rows[i].EnrollmentId" />@Model.Rows[i].RollNumber</td><td><strong>@Model.Rows[i].StudentName</strong></td><td>@Model.Rows[i].AdmissionNumber</td><td><select asp-for="Rows[i].Status" asp-items="Html.GetEnumSelectList<SchoolManagement.Models.AttendanceStatus>()" class="form-select status-select"></select></td><td><input class="form-control" name="Rows[@i].Note" value="@Model.Rows[i].Note" maxlength="240" placeholder="Optional" /></td><td>@if (Model.Rows[i].AttendanceRecordId is int attendanceId) { <button class="btn btn-sm btn-outline-danger" type="submit" formaction="@Url.Action("Delete")" name="id" value="@attendanceId" formnovalidate onclick="return confirm('Remove this attendance record?')">Remove</button> }</td></tr>
             }
             </tbody></table></div>
             <div class="form-actions"><span class="text-secondary">Saving again updates the existing entries for this date.</span><button class="btn btn-primary" type="submit">Save attendance</button></div>

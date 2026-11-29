@@ -30,12 +30,13 @@ namespace SchoolManagement.Controllers
         }
 
         // READ: Display teachers and search
-        public async Task<IActionResult> Index(string? searchString)
+        public async Task<IActionResult> Index(string? searchString, int page = 1)
         {
             var teachers = _context.Teachers
                 .AsNoTracking()
                 .AsQueryable();
 
+            searchString = searchString?.Trim();
             if (!string.IsNullOrWhiteSpace(searchString))
             {
                 teachers = teachers.Where(t =>
@@ -44,9 +45,19 @@ namespace SchoolManagement.Controllers
             }
 
             ViewBag.SearchString = searchString;
+            const int pageSize = 25;
+            var totalCount = await teachers.CountAsync();
+            var pageCount = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+            page = Math.Clamp(page, 1, pageCount);
+            ViewBag.Page = page;
+            ViewBag.PageCount = pageCount;
+            ViewBag.TotalCount = totalCount;
 
             return View(await teachers
                 .OrderBy(t => t.TeacherName)
+                .ThenBy(t => t.TeacherId)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync());
         }
 
@@ -78,13 +89,15 @@ namespace SchoolManagement.Controllers
         public async Task<IActionResult> Create(Teacher teacher, IFormFile? teacherImage, CancellationToken cancellationToken)
         {
             teacher.TeacherName = teacher.TeacherName?.Trim() ?? string.Empty;
-            teacher.Email = teacher.Email?.Trim() ?? string.Empty;
+            teacher.Email = teacher.Email?.Trim().ToLowerInvariant() ?? string.Empty;
             if (await _context.Teachers.AnyAsync(
-                t => t.Email == teacher.Email))
+                t => t.Email.ToUpper() == teacher.Email.ToUpper()))
             {
                 ModelState.AddModelError(
                     "Email", "This email is already registered.");
             }
+            if (await _userManager.Users.AnyAsync(u => u.Email != null && u.Email.ToUpper() == teacher.Email.ToUpper()))
+                ModelState.AddModelError("Email", "This email is already used by a sign-in account.");
 
             if (ModelState.IsValid)
             {
@@ -138,14 +151,16 @@ namespace SchoolManagement.Controllers
 
             teacher.ImagePath = existingTeacher.ImagePath;
             teacher.TeacherName = teacher.TeacherName?.Trim() ?? string.Empty;
-            teacher.Email = teacher.Email?.Trim() ?? string.Empty;
+            teacher.Email = teacher.Email?.Trim().ToLowerInvariant() ?? string.Empty;
 
             if (await _context.Teachers.AnyAsync(t =>
-                t.Email == teacher.Email && t.TeacherId != id))
+                t.Email.ToUpper() == teacher.Email.ToUpper() && t.TeacherId != id))
             {
                 ModelState.AddModelError(
                     "Email", "This email is already registered.");
             }
+            if (await _userManager.Users.AnyAsync(u => u.Email != null && u.Email.ToUpper() == teacher.Email.ToUpper() && u.TeacherId != id))
+                ModelState.AddModelError("Email", "This email is already used by a sign-in account.");
 
             if (ModelState.IsValid)
             {
@@ -166,7 +181,33 @@ namespace SchoolManagement.Controllers
                 existingTeacher.Phone = teacher.Phone;
                 existingTeacher.Qualification = teacher.Qualification;
 
-                await _context.SaveChangesAsync();
+                var linkedUser = await _userManager.Users.SingleOrDefaultAsync(u => u.TeacherId == id, cancellationToken);
+                await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+                if (linkedUser is not null && !string.Equals(linkedUser.Email, teacher.Email, StringComparison.OrdinalIgnoreCase))
+                {
+                    var userNameResult = await _userManager.SetUserNameAsync(linkedUser, teacher.Email);
+                    var emailResult = userNameResult.Succeeded
+                        ? await _userManager.SetEmailAsync(linkedUser, teacher.Email)
+                        : userNameResult;
+                    if (!userNameResult.Succeeded || !emailResult.Succeeded)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        foreach (var error in (userNameResult.Succeeded ? emailResult.Errors : userNameResult.Errors))
+                            ModelState.AddModelError("Email", error.Description);
+                        teacher.ImagePath = existingTeacher.ImagePath;
+                        return View(teacher);
+                    }
+                    var stampResult = await _userManager.UpdateSecurityStampAsync(linkedUser);
+                    if (!stampResult.Succeeded)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        ModelState.AddModelError(string.Empty, "The teacher's active session could not be invalidated. No profile changes were saved.");
+                        teacher.ImagePath = existingTeacher.ImagePath;
+                        return View(teacher);
+                    }
+                }
+                await _context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
 
                 TempData["Success"] = "Teacher updated successfully!";
 
@@ -247,6 +288,12 @@ namespace SchoolManagement.Controllers
                 TempData["Error"] =
                     "This teacher has a login account. Remove or reassign that account first.";
 
+                return RedirectToAction(nameof(Index));
+            }
+
+            if (await _context.TeacherAssignments.AnyAsync(x => x.TeacherId == id))
+            {
+                TempData["Error"] = "This teacher has teaching history. Reassign or retain the profile instead of deleting it.";
                 return RedirectToAction(nameof(Index));
             }
 
@@ -337,11 +384,13 @@ namespace SchoolManagement.Controllers
                 EmailConfirmed = false
             };
 
+            await using var transaction = await _context.Database.BeginTransactionAsync();
             var createResult = await _userManager.CreateAsync(
                 user, model.Password);
 
             if (!createResult.Succeeded)
             {
+                await transaction.RollbackAsync();
                 foreach (var error in createResult.Errors)
                 {
                     ModelState.AddModelError(
@@ -356,8 +405,9 @@ namespace SchoolManagement.Controllers
 
             if (!roleResult.Succeeded)
             {
-                // Roll back the account if role assignment fails.
-                await _userManager.DeleteAsync(user);
+                // Account and role creation are atomic; a failed role assignment
+                // must not leave an unprivileged linked account behind.
+                await transaction.RollbackAsync();
 
                 foreach (var error in roleResult.Errors)
                 {
@@ -367,6 +417,8 @@ namespace SchoolManagement.Controllers
 
                 return View(model);
             }
+
+            await transaction.CommitAsync();
 
             TempData["Success"] =
                 "Teacher login account created successfully!";

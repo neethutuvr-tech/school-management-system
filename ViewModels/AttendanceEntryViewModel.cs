@@ -13,12 +13,13 @@ public sealed class AttendanceEntryViewModel
 
 public sealed class AttendanceEntryRowViewModel
 {
+    public int? AttendanceRecordId { get; set; }
     public int EnrollmentId { get; set; }
     public string StudentName { get; set; } = string.Empty;
     public string AdmissionNumber { get; set; } = string.Empty;
     public string RollNumber { get; set; } = string.Empty;
     public AttendanceStatus Status { get; set; }
-    public string? Note { get; set; }
+    [StringLength(240)] public string? Note { get; set; }
 }
 
 public sealed class AttendanceSubmission

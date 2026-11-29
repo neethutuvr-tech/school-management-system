@@ -1,0 +1,23 @@
+@model SchoolManagement.ViewModels.StudentRegistrationViewModel
+@{
+    ViewData["Title"] = "Student registration";
+}
+<div class="login-wrap">
+    <section class="login-card" aria-labelledby="register-heading">
+        <span class="eyebrow">STUDENT ACCESS</span>
+        <h1 id="register-heading">Create your student account</h1>
+        <p>Registration requires an active school record and a code issued by school staff.</p>
+        <form asp-controller="Account" asp-action="Register" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+            <div class="mb-3"><label asp-for="StudentName" class="form-label">Name on school record</label><input asp-for="StudentName" class="form-control" autocomplete="name" /><span asp-validation-for="StudentName" class="text-danger"></span></div>
+            <div class="mb-3"><label asp-for="AdmissionNumber" class="form-label">Admission number</label><input asp-for="AdmissionNumber" class="form-control" autocomplete="off" /><span asp-validation-for="AdmissionNumber" class="text-danger"></span></div>
+            <div class="mb-3"><label asp-for="RegistrationCode" class="form-label">School-issued registration code</label><textarea asp-for="RegistrationCode" class="form-control registration-code-input" rows="2" autocomplete="off"></textarea><span asp-validation-for="RegistrationCode" class="text-danger"></span></div>
+            <div class="mb-3"><label asp-for="Email" class="form-label">Email address</label><input asp-for="Email" class="form-control" autocomplete="email" /><span asp-validation-for="Email" class="text-danger"></span></div>
+            <div class="mb-3"><label asp-for="Password" class="form-label">Password</label><input asp-for="Password" class="form-control" autocomplete="new-password" /><span asp-validation-for="Password" class="text-danger"></span><small class="form-text">Use at least 12 characters, including uppercase, lowercase, a number and a symbol.</small></div>
+            <div class="mb-4"><label asp-for="ConfirmPassword" class="form-label">Confirm password</label><input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" /><span asp-validation-for="ConfirmPassword" class="text-danger"></span></div>
+            <button class="btn btn-primary w-100" type="submit">Create student account</button>
+        </form>
+        <p class="auth-switch">Already registered? <a asp-action="Login">Sign in</a>.</p>
+    </section>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

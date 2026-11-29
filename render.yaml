@@ -32,3 +32,5 @@ services:
         sync: false
       - key: BootstrapAdmin__Password
         sync: false
+      - key: StudentRegistration__SigningKey
+        sync: false

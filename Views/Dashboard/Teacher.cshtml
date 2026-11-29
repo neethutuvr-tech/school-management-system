@@ -1,11 +1,14 @@
-@using SchoolManagement.Models
+@model SchoolManagement.ViewModels.TeacherPortalViewModel
 @{
     ViewData["Title"] = "Teacher workspace";
-    var assignments = ViewBag.Assignments as IReadOnlyList<TeacherAssignment> ?? [];
 }
-<div class="page-heading"><div><span class="eyebrow">TEACHER WORKSPACE</span><h1>Your teaching plan</h1><p>Current assignments for @ViewBag.ActiveYear.</p></div><span class="metric-chip"><strong>@assignments.Count</strong><span>subject assignments</span></span></div>
+<div class="page-heading"><div><span class="eyebrow">TEACHER WORKSPACE</span><h1>Welcome, @Model.TeacherName</h1><p>Current assignments for @Model.AcademicYearName.</p></div><span class="metric-chip"><strong>@Model.Assignments.Count</strong><span>subject assignments</span></span></div>
 <div class="dashboard-grid"><section class="panel"><div class="panel-heading"><div><h2>Assigned classes</h2><p>Access is limited to classes assigned to your account for the active academic year.</p></div></div>
-@if (assignments.Count == 0) { <div class="empty-state">No active assignments were found. Ask an administrator to map your teacher profile to a class subject.</div> }
-else { <div class="shortcut-grid">@foreach (var assignment in assignments) { <div class="shortcut"><span class="shortcut-icon">▤</span><span><strong>@assignment.ClassSubject?.Class?.ClassName · @assignment.ClassSubject?.Class?.Section</strong><small>@assignment.ClassSubject?.Subject?.Name</small></span></div> }</div> }
+@if (Model.Assignments.Count == 0) { <div class="empty-state">No active assignments were found. Ask an administrator to map your teacher profile to a class subject.</div> }
+else { <div class="shortcut-grid">@foreach (var assignment in Model.Assignments) { <div class="shortcut"><span class="shortcut-icon">▤</span><span><strong>@assignment.ClassSubject?.Class?.ClassName · @assignment.ClassSubject?.Class?.Section</strong><small>@assignment.ClassSubject?.Subject?.Name</small></span></div> }</div> }
 <div class="form-actions"><a class="btn btn-outline-primary" asp-controller="Attendance" asp-action="Index">Take attendance</a><a class="btn btn-primary" asp-controller="Assessments" asp-action="Index">Enter or correct marks</a></div></section>
 <section class="ai-callout"><span class="ai-star">✦</span><div><h2>Policy assistant</h2><p>Ask questions grounded in approved school procedures. Student personal information is excluded from AI prompts.</p><a class="btn" asp-controller="AiDesk" asp-action="Index">Open AI desk</a></div></section></div>
+<section class="panel table-panel"><div class="panel-heading"><div><h2>Students in your assigned classes</h2><p>Only active students in classes assigned to your teacher profile are shown.</p></div><span class="metric-chip"><strong>@Model.Students.Count</strong><span>students</span></span></div>
+@if (Model.Students.Count == 0) { <div class="empty-state">No active students are enrolled in your assigned classes this year.</div> }
+else { <div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Student</th><th>Admission number</th><th>Class / section</th><th>Roll</th></tr></thead><tbody>@foreach (var enrollment in Model.Students) { <tr><td>@enrollment.Student?.StudentName</td><td>@enrollment.Student?.AdmissionNumber</td><td>@enrollment.Section?.Class?.ClassName · @enrollment.Section?.Name</td><td>@enrollment.RollNumber</td></tr> }</tbody></table></div> }
+</section>

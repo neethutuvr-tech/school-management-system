@@ -83,6 +83,7 @@ public sealed class AcademicController(SchoolDbContext db, UserManager<Applicati
             TempData["Error"] = "Choose an active student, section and valid academic year.";
             return RedirectToAction(nameof(Index));
         }
+        var targetSection = await db.Sections.Include(x => x.Class).SingleAsync(x => x.SectionId == input.SectionId, ct);
         var roll = input.RollNumber.Trim();
         if (await db.Enrollments.AnyAsync(x => x.SectionId == input.SectionId && x.AcademicYearId == input.AcademicYearId && x.RollNumber == roll && x.StudentId != input.StudentId, ct))
         {
@@ -90,6 +91,13 @@ public sealed class AcademicController(SchoolDbContext db, UserManager<Applicati
             return RedirectToAction(nameof(Index));
         }
         var enrollment = await db.Enrollments.SingleOrDefaultAsync(x => x.StudentId == input.StudentId && x.AcademicYearId == input.AcademicYearId, ct);
+        if (enrollment is not null && enrollment.SectionId != input.SectionId &&
+            (await db.Attendance.AnyAsync(x => x.EnrollmentId == enrollment.EnrollmentId, ct) ||
+             await db.Marks.AnyAsync(x => x.EnrollmentId == enrollment.EnrollmentId, ct)))
+        {
+            TempData["Error"] = "This enrollment already has marks or attendance. Its class cannot be changed without relabeling academic history.";
+            return RedirectToAction(nameof(Index));
+        }
         if (enrollment is null)
         {
             db.Enrollments.Add(new Enrollment { StudentId = input.StudentId, SectionId = input.SectionId, AcademicYearId = input.AcademicYearId, RollNumber = roll, Status = EnrollmentStatus.Active });
@@ -100,8 +108,12 @@ public sealed class AcademicController(SchoolDbContext db, UserManager<Applicati
             enrollment.RollNumber = roll;
             enrollment.Status = EnrollmentStatus.Active;
         }
+        var student = await db.Students.SingleAsync(x => x.StudentId == input.StudentId, ct);
+        if (targetSection.Class is not null) student.ClassId = targetSection.ClassId;
         await db.SaveChangesAsync(ct);
-        TempData["Success"] = "Enrollment saved. Transfers within a year keep the attendance and marks linked to this enrollment.";
+        TempData["Success"] = enrollment is not null
+            ? "Enrollment saved. Existing marks and attendance stay linked to the enrolled class."
+            : "Enrollment saved.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -112,8 +124,9 @@ public sealed class AcademicController(SchoolDbContext db, UserManager<Applicati
         if (enrollment is null) return NotFound();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         enrollment.Status = EnrollmentStatus.Withdrawn;
-        if (enrollment.Student is not null) enrollment.Student.IsActive = false;
-        var linkedUser = await userManager.Users.SingleOrDefaultAsync(x => x.StudentId == enrollment.StudentId, ct);
+        var hasOtherActiveEnrollment = await db.Enrollments.AnyAsync(x => x.StudentId == enrollment.StudentId && x.EnrollmentId != id && x.Status == EnrollmentStatus.Active, ct);
+        if (enrollment.Student is not null) enrollment.Student.IsActive = hasOtherActiveEnrollment;
+        var linkedUser = hasOtherActiveEnrollment ? null : await userManager.Users.SingleOrDefaultAsync(x => x.StudentId == enrollment.StudentId, ct);
         if (linkedUser is not null)
         {
             linkedUser.LockoutEnabled = true;
@@ -135,7 +148,9 @@ public sealed class AcademicController(SchoolDbContext db, UserManager<Applicati
         }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        TempData["Success"] = "Enrollment archived; attendance and marks remain available in the student's history.";
+        TempData["Success"] = hasOtherActiveEnrollment
+            ? "Enrollment archived; the student's other active enrollment and sign-in remain available."
+            : "Enrollment archived; the student has no other active enrollment and sign-in is disabled. Academic history remains available.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -153,7 +168,7 @@ public sealed class AcademicController(SchoolDbContext db, UserManager<Applicati
         foreach (var student in students.Where(x => !enrolledIds.Contains(x.StudentId)))
         {
             if (!classes.TryGetValue(student.ClassId, out var schoolClass)) continue;
-            var section = sections.FirstOrDefault(x => x.ClassId == schoolClass.ClassId);
+            var section = sections.FirstOrDefault(x => x.ClassId == schoolClass.ClassId && x.Name == schoolClass.Section);
             if (section is null)
             {
                 section = new SchoolSection { ClassId = schoolClass.ClassId, Name = schoolClass.Section, IsActive = true };

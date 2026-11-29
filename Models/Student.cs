@@ -19,6 +19,7 @@ namespace SchoolManagement.Models
         [StringLength(30)]
         public string AdmissionNumber { get; set; } = string.Empty;
 
+        [Range(1, 120)]
         public int? Age { get; set; }
 
         [StringLength(10)]

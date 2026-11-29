@@ -32,7 +32,8 @@ public sealed class SubjectsController(SchoolDbContext db) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(SubjectInput input, CancellationToken ct)
     {
-        var code = input.Code.Trim().ToUpperInvariant();
+        var code = input.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+        input.Name = input.Name?.Trim() ?? string.Empty;
         if (await db.Subjects.AnyAsync(x => x.Code == code, ct)) ModelState.AddModelError(nameof(input.Code), "That subject code already exists.");
         if (!ModelState.IsValid)
         {
@@ -42,6 +43,59 @@ public sealed class SubjectsController(SchoolDbContext db) : Controller
         db.Subjects.Add(new Subject { Code = code, Name = input.Name.Trim(), IsActive = true });
         await db.SaveChangesAsync(ct);
         TempData["Success"] = "Subject created.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Edit(int id, CancellationToken ct)
+    {
+        var subject = await db.Subjects.AsNoTracking().SingleOrDefaultAsync(x => x.SubjectId == id, ct);
+        if (subject is null) return NotFound();
+        ViewBag.SubjectId = id;
+        return View(new SubjectInput { Code = subject.Code, Name = subject.Name });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(int id, SubjectInput input, CancellationToken ct)
+    {
+        var subject = await db.Subjects.SingleOrDefaultAsync(x => x.SubjectId == id, ct);
+        if (subject is null) return NotFound();
+        var code = input.Code?.Trim().ToUpperInvariant() ?? string.Empty;
+        input.Name = input.Name?.Trim() ?? string.Empty;
+        if (await db.Subjects.AnyAsync(x => x.SubjectId != id && x.Code == code, ct))
+            ModelState.AddModelError(nameof(input.Code), "That subject code already exists.");
+        if (!ModelState.IsValid)
+        {
+            ViewBag.SubjectId = id;
+            return View(input);
+        }
+        subject.Code = code;
+        subject.Name = input.Name.Trim();
+        await db.SaveChangesAsync(ct);
+        TempData["Success"] = "Subject updated.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
+    {
+        var subject = await db.Subjects.AsNoTracking().SingleOrDefaultAsync(x => x.SubjectId == id, ct);
+        return subject is null ? NotFound() : View(subject);
+    }
+
+    [HttpPost, ActionName("Delete"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteConfirmed(int id, CancellationToken ct)
+    {
+        var subject = await db.Subjects.SingleOrDefaultAsync(x => x.SubjectId == id, ct);
+        if (subject is null) return NotFound();
+        if (await db.ClassSubjects.AnyAsync(x => x.SubjectId == id, ct))
+        {
+            TempData["Error"] = "This subject is mapped to a class. Deactivate it to preserve academic history.";
+            return RedirectToAction(nameof(Index));
+        }
+        db.Subjects.Remove(subject);
+        await db.SaveChangesAsync(ct);
+        TempData["Success"] = "Subject deleted.";
         return RedirectToAction(nameof(Index));
     }
 

@@ -50,10 +50,12 @@ public sealed class AssessmentsController(SchoolDbContext db) : Controller
             return RedirectToAction(nameof(Index));
         }
         var exam = new Exam { Name = input.Name.Trim(), AcademicYearId = input.AcademicYearId, ExamDate = input.ExamDate };
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         db.Exams.Add(exam);
         await db.SaveChangesAsync(ct);
         db.ExamSubjects.Add(new ExamSubject { ExamId = exam.ExamId, ClassSubjectId = classSubject.ClassSubjectId, MaximumMarks = input.MaximumMarks, PassMarks = input.PassMarks });
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         TempData["Success"] = "Exam and subject paper created.";
         return RedirectToAction(nameof(Index));
     }
@@ -83,6 +85,7 @@ public sealed class AssessmentsController(SchoolDbContext db) : Controller
             Rows = enrollments.Select(x => new MarkEntryRowViewModel
             {
                 EnrollmentId = x.EnrollmentId,
+                MarkId = x.Marks.SingleOrDefault(m => m.ExamSubjectId == examSubjectId)?.MarkId,
                 StudentName = x.Student?.StudentName ?? "Student",
                 RollNumber = x.RollNumber,
                 MarksObtained = x.Marks.SingleOrDefault(m => m.ExamSubjectId == examSubjectId)?.MarksObtained
@@ -93,11 +96,21 @@ public sealed class AssessmentsController(SchoolDbContext db) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveMarks(MarksSubmission input, CancellationToken ct)
     {
+        if (input.Rows is null || input.Rows.Count == 0 || input.Rows.Select(x => x.EnrollmentId).Distinct().Count() != input.Rows.Count)
+        {
+            TempData["Error"] = "The marks submission is empty or contains duplicate students. No marks were saved.";
+            return RedirectToAction(nameof(Marks), new { examSubjectId = input.ExamSubjectId });
+        }
         var paper = await db.ExamSubjects.Include(x => x.Exam).Include(x => x.ClassSubject).SingleOrDefaultAsync(x => x.ExamSubjectId == input.ExamSubjectId, ct);
         if (paper is null) return NotFound();
         if (!await CanManagePaperAsync(paper, ct)) return Forbid();
         var ids = input.Rows.Select(x => x.EnrollmentId).Distinct().ToArray();
         var enrollments = await db.Enrollments.Where(x => ids.Contains(x.EnrollmentId) && x.AcademicYearId == paper.Exam!.AcademicYearId && x.Status == EnrollmentStatus.Active && x.Section!.ClassId == paper.ClassSubject!.ClassId).ToDictionaryAsync(x => x.EnrollmentId, ct);
+        if (enrollments.Count != ids.Length)
+        {
+            TempData["Error"] = "One or more students are not on this exam's active class roster. No marks were saved.";
+            return RedirectToAction(nameof(Marks), new { examSubjectId = paper.ExamSubjectId });
+        }
         foreach (var row in input.Rows)
         {
             if (row.MarksObtained is null || !enrollments.ContainsKey(row.EnrollmentId)) continue;
@@ -112,12 +125,27 @@ public sealed class AssessmentsController(SchoolDbContext db) : Controller
             if (row.MarksObtained is null || !enrollments.ContainsKey(row.EnrollmentId)) continue;
             var mark = await db.Marks.SingleOrDefaultAsync(x => x.ExamSubjectId == paper.ExamSubjectId && x.EnrollmentId == row.EnrollmentId, ct);
             if (mark is null)
-                db.Marks.Add(new Mark { ExamSubjectId = paper.ExamSubjectId, EnrollmentId = row.EnrollmentId, MarksObtained = row.MarksObtained.Value, UpdatedAtUtc = DateTime.UtcNow });
-            else { mark.MarksObtained = row.MarksObtained.Value; mark.UpdatedAtUtc = DateTime.UtcNow; }
+                db.Marks.Add(new Mark { ExamSubjectId = paper.ExamSubjectId, EnrollmentId = row.EnrollmentId, MarksObtained = row.MarksObtained.Value, UpdatedAtUtc = DateTime.UtcNow, EnteredByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier) });
+            else { mark.MarksObtained = row.MarksObtained.Value; mark.UpdatedAtUtc = DateTime.UtcNow; mark.EnteredByUserId = User.FindFirstValue(ClaimTypes.NameIdentifier); }
         }
         await db.SaveChangesAsync(ct);
         TempData["Success"] = "Marks saved. Existing marks were corrected in place.";
         return RedirectToAction(nameof(Marks), new { examSubjectId = paper.ExamSubjectId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteMark(int examSubjectId, int enrollmentId, CancellationToken ct)
+    {
+        var paper = await db.ExamSubjects.Include(x => x.Exam).Include(x => x.ClassSubject)
+            .SingleOrDefaultAsync(x => x.ExamSubjectId == examSubjectId, ct);
+        if (paper is null) return NotFound();
+        if (!await CanManagePaperAsync(paper, ct)) return Forbid();
+        var mark = await db.Marks.SingleOrDefaultAsync(x => x.ExamSubjectId == examSubjectId && x.EnrollmentId == enrollmentId, ct);
+        if (mark is null) return NotFound();
+        db.Marks.Remove(mark);
+        await db.SaveChangesAsync(ct);
+        TempData["Success"] = "The selected mark was removed.";
+        return RedirectToAction(nameof(Marks), new { examSubjectId });
     }
 
     public async Task<IActionResult> Report(int examSubjectId, CancellationToken ct)

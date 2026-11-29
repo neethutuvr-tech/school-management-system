@@ -18,12 +18,26 @@ namespace SchoolManagement.Controllers
         }
 
         // READ: Display all classes
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(string? searchString, int page = 1)
         {
-            var classes = await _context.Classes
-                .AsNoTracking()
+            var query = _context.Classes.AsNoTracking().AsQueryable();
+            searchString = searchString?.Trim();
+            if (!string.IsNullOrWhiteSpace(searchString))
+                query = query.Where(c => c.ClassName.Contains(searchString) || c.Section.Contains(searchString));
+            const int pageSize = 25;
+            var totalCount = await query.CountAsync();
+            var pageCount = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+            page = Math.Clamp(page, 1, pageCount);
+            ViewBag.SearchString = searchString;
+            ViewBag.Page = page;
+            ViewBag.PageCount = pageCount;
+            ViewBag.TotalCount = totalCount;
+            var classes = await query
                 .OrderBy(c => c.ClassName)
                 .ThenBy(c => c.Section)
+                .ThenBy(c => c.ClassId)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
 
             return View(classes);
@@ -57,9 +71,11 @@ namespace SchoolManagement.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(Class schoolClass)
         {
+            schoolClass.ClassName = schoolClass.ClassName?.Trim() ?? string.Empty;
+            schoolClass.Section = schoolClass.Section?.Trim() ?? string.Empty;
             bool duplicate = await _context.Classes.AnyAsync(c =>
-                c.ClassName == schoolClass.ClassName &&
-                c.Section == schoolClass.Section);
+                c.ClassName.ToUpper() == schoolClass.ClassName.ToUpper() &&
+                c.Section.ToUpper() == schoolClass.Section.ToUpper());
 
             if (duplicate)
             {
@@ -104,14 +120,17 @@ namespace SchoolManagement.Controllers
             if (id != schoolClass.ClassId)
                 return NotFound();
 
+            schoolClass.ClassName = schoolClass.ClassName?.Trim() ?? string.Empty;
+            schoolClass.Section = schoolClass.Section?.Trim() ?? string.Empty;
+
             var existingClass = await _context.Classes.FindAsync(id);
 
             if (existingClass == null)
                 return NotFound();
 
             bool duplicate = await _context.Classes.AnyAsync(c =>
-                c.ClassName == schoolClass.ClassName &&
-                c.Section == schoolClass.Section &&
+                c.ClassName.ToUpper() == schoolClass.ClassName.ToUpper() &&
+                c.Section.ToUpper() == schoolClass.Section.ToUpper() &&
                 c.ClassId != id);
 
             if (duplicate)

@@ -9,10 +9,10 @@
 @if (Model.Rows.Count == 0) { <div class="empty-state">No active enrollments are linked to this class and year.</div> }
 else {
 <form asp-action="SaveMarks" method="post"><input type="hidden" name="ExamSubjectId" value="@Model.ExamSubjectId" />
-<div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Roll</th><th>Student</th><th>Marks / @Model.MaximumMarks</th></tr></thead><tbody>
+<div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>Roll</th><th>Student</th><th>Marks / @Model.MaximumMarks</th><th>Record</th></tr></thead><tbody>
 @for (var i = 0; i < Model.Rows.Count; i++)
 {
-<tr><td><input type="hidden" name="Rows[@i].EnrollmentId" value="@Model.Rows[i].EnrollmentId" />@Model.Rows[i].RollNumber</td><td><strong>@Model.Rows[i].StudentName</strong></td><td><input class="form-control mark-input" name="Rows[@i].MarksObtained" type="number" min="0" max="@Model.MaximumMarks" step="0.01" value="@Model.Rows[i].MarksObtained" placeholder="Not entered" /></td></tr>
+<tr><td><input type="hidden" name="Rows[@i].EnrollmentId" value="@Model.Rows[i].EnrollmentId" />@Model.Rows[i].RollNumber</td><td><strong>@Model.Rows[i].StudentName</strong></td><td><input class="form-control mark-input" name="Rows[@i].MarksObtained" type="number" min="0" max="@Model.MaximumMarks" step="0.01" value="@Model.Rows[i].MarksObtained" placeholder="Not entered" /></td><td>@if (Model.Rows[i].MarksObtained is not null) { <button class="btn btn-sm btn-outline-danger" type="submit" formaction="@Url.Action("DeleteMark")" name="enrollmentId" value="@Model.Rows[i].EnrollmentId" formnovalidate onclick="return confirm('Remove this mark from the record?')">Remove mark</button> }</td></tr>
 }
 </tbody></table></div><div class="form-actions"><a class="btn btn-outline-secondary" asp-action="Index">Back to exams</a><button class="btn btn-primary" type="submit">Save marks</button></div>
 </form>}

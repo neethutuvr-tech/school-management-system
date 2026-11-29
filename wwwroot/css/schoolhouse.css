@@ -1,0 +1,29 @@
+.guest-nav { margin-left: auto; }
+.account-actions { flex-wrap: wrap; }
+.app-footer nav { display: flex; gap: 18px; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.hero-actions .btn-outline-light { border-color: rgba(255,255,255,.45); color: #fff; }
+.hero-actions .btn-outline-light:hover { background: rgba(255,255,255,.12); }
+.public-intro { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: end; margin: 58px 5px 18px; }
+.public-intro h2, .public-cta h2 { margin: 8px 0 0; color: var(--navy); font-size: clamp(1.5rem, 3vw, 2.25rem); font-weight: 800; letter-spacing: -.045em; }
+.public-intro p, .public-cta p { margin: 0; color: var(--muted); }
+.public-cta { display: flex; align-items: center; justify-content: space-between; gap: 28px; margin-top: 22px; padding: 28px; border: 1px solid #dfe7f5; border-radius: 18px; background: linear-gradient(115deg, #fff, #f0f5ff); }
+.public-cta p { margin-top: 8px; max-width: 690px; }
+.login-wrap { padding: 24px 12px; }
+.login-card { max-width: 490px; }
+.auth-switch { margin: 20px 0 0; text-align: center; font-size: .88rem; }
+.registration-code-input { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .8rem; overflow-wrap: anywhere; }
+.registration-code-result { max-width: 780px; margin-inline: auto; }
+.registration-code-result h1 { margin: 7px 0 12px; color: var(--navy); font-size: 1.8rem; font-weight: 800; letter-spacing: -.04em; }
+.profile-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.profile-facts > div { padding: 14px; border-radius: 12px; background: #f7f9fc; }
+.profile-facts small, .profile-facts strong { display: block; }
+.profile-facts small { color: var(--muted); font-size: .74rem; }
+.profile-facts strong { margin-top: 5px; color: var(--navy); overflow-wrap: anywhere; }
+.history-year { padding: 18px 0; border-top: 1px solid var(--line); }
+.history-year h3 { display: flex; align-items: center; gap: 9px; color: var(--navy); font-size: 1rem; font-weight: 750; }
+.history-year > p { color: var(--muted); font-size: .84rem; }
+.pagination-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 8px 4px; color: var(--muted); font-size: .78rem; }
+.pagination-strip nav { display: flex; gap: 8px; }
+@media (max-width: 800px) { .public-intro { grid-template-columns: 1fr; gap: 10px; margin-top: 38px; } }
+@media (max-width: 560px) { .public-cta { align-items: stretch; flex-direction: column; padding: 21px; } .profile-facts { grid-template-columns: 1fr 1fr; } .guest-nav { margin-left: 0; } .account-actions { align-items: stretch; flex-direction: column; } .app-footer nav { gap: 12px; } .pagination-strip { align-items: flex-start; flex-direction: column; } }
