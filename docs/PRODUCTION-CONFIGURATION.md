@@ -11,22 +11,25 @@ Existing required settings remain:
 
 The application uses TLS certificate verification. Do not disable SSL.
 
-## Email confirmation and password reset
+## Email confirmation and password reset (Resend)
 
-The application email adapter expects:
-- `EMAIL_SMTP_HOST`: SMTP server hostname
-- `EMAIL_SMTP_PORT`: TLS SMTP port (commonly 587)
-- `EMAIL_SMTP_USERNAME`: SMTP account username
-- `EMAIL_SMTP_PASSWORD`: SMTP account password (secret)
-- `EMAIL_FROM_ADDRESS`: verified sender address
-- `EMAIL_FROM_NAME`: optional sender display name
-- `EMAIL_SMTP_ENABLE_SSL=true`: TLS required
+The application sends mail through the Resend HTTPS API on port 443. Configure only in the hosting secret/environment settings:
+- `RESEND_API_KEY`: Resend API key (secret; never commit or paste into source)
+- `EMAIL_FROM_ADDRESS`: sender address verified in Resend
+- `EMAIL_FROM_NAME`: optional sender display name (defaults to School Management)
 
-No email delivery is considered operational until a provider is configured and a real confirmation/reset message is successfully delivered to a controlled test mailbox. SMTP is not enabled by adding these variables alone; the account controller must expose the token endpoints and deliver messages.
+No API key is hardcoded. The app can start without the key, but confirmation and reset delivery will fail closed with a configuration error when invoked. Verify a real confirmation and password-reset message to a controlled mailbox before enabling this workflow for users.
 
-## Persistent ASP.NET Data Protection keys
+New student and teacher accounts carry an explicit confirmation-required flag. Existing accounts default to confirmation-not-required in the additive PostgreSQL migration, preserving existing sign-in access. The login action checks this flag; confirming a new account clears it. This is a compatibility bridge, not a bulk re-verification of legacy accounts.
 
-Configure `ASPNETCORE_DATA_PROTECTION_KEYS_PATH` to a persistent mounted directory, for example `/var/data/aspnet-dp-keys`, and mount a persistent Render disk at `/var/data`. The service must have a plan that supports persistent disks. Restrict directory permissions to the application process. Do not use an ephemeral container path for production keys. Key encryption at rest should be configured with a managed key-encryption provider before storing keys in a shared/untrusted filesystem.
+## ASP.NET Data Protection keys in Supabase PostgreSQL
+
+The PostgreSQL deployment can persist the ASP.NET key ring in the EF table `public."DataProtectionKeys"` and encrypt each key with an X.509 certificate. Enable only after the reviewed migration has been applied to the intended database:
+- `DATA_PROTECTION_PERSIST_TO_POSTGRES=true`
+- `DATA_PROTECTION_CERTIFICATE_PFX_BASE64`: base64-encoded PFX containing the certificate and private key (secret)
+- `DATA_PROTECTION_CERTIFICATE_PASSWORD`: PFX password (secret)
+
+Generate a dedicated certificate for this application. Store the PFX and password in a secure password manager and hosting secrets; do not commit the PFX, base64, password, or private key. Back up the certificate separately from the database: database key rows cannot be decrypted without the matching private key. Plan a controlled certificate/key-ring rotation and retain old certificates until all keys protected by them have expired. Keep `DATA_PROTECTION_PERSIST_TO_POSTGRES` false until the migration and secrets are configured. The older filesystem-path option remains available for a host with persistent storage, but Render Free has ephemeral storage and no persistent disk support.
 
 ## Supabase Storage profile photos
 
