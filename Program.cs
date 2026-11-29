@@ -35,7 +35,7 @@ if (usePostgreSql)
     var parsedPostgresConnection = new NpgsqlConnectionStringBuilder(connectionString);
     databaseHost = parsedPostgresConnection.Host;
     if (isRenderProduction &&
-        (!databaseHost.Equals("aws-1-ap-south-1.pooler.supabase.com", StringComparison.OrdinalIgnoreCase)
+        (!string.Equals(databaseHost, "aws-1-ap-south-1.pooler.supabase.com", StringComparison.OrdinalIgnoreCase)
          || parsedPostgresConnection.Port != 5432))
         throw new InvalidOperationException(
             "Render production PostgreSQL must use aws-1-ap-south-1.pooler.supabase.com:5432 via ConnectionStrings__PostgreSql.");
@@ -308,21 +308,29 @@ app.Use(async (context, next) =>
 });
 app.UseStaticFiles();
 
-app.MapGet("/health", async (SchoolDbContext db, CancellationToken ct) =>
+app.MapGet("/health/live", () => Results.Ok(new { status = "alive" })).AllowAnonymous();
+
+app.MapGet("/health/ready", CheckDatabaseHealth).AllowAnonymous();
+
+// Render's configured healthCheckPath remains a database-readiness check.
+app.MapGet("/health", CheckDatabaseHealth).AllowAnonymous();
+
+static async Task<IResult> CheckDatabaseHealth(SchoolDbContext db, CancellationToken ct)
 {
     try
     {
-        // Execute a real EF Core query through the same DbContext registration
-        // used by Identity, registration, login, and MVC controllers.
+        // Readiness executes a real query through the same DbContext registration
+        // used by Identity and the MVC controllers.
         await db.Database.SqlQueryRaw<int>("SELECT 1 AS Value").SingleAsync(ct);
-        return Results.Ok(new { status = "ok" });
+        return Results.Ok(new { status = "ready", database = "reachable" });
     }
     catch
     {
         // Keep provider details and connection failures out of the public response.
-        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        return Results.Json(new { status = "not_ready", database = "unavailable" },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
     }
-}).AllowAnonymous();
+}
 
 app.MapStaticAssets();
 app.MapControllerRoute(
