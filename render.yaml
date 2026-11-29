@@ -17,7 +17,7 @@ services:
       - key: Database__InitializeIfEmpty
         value: "false"
       - key: Database__InitializeIdentity
-        value: "false"
+        value: "true"
       - key: ConnectionStrings__PostgreSql
         sync: false
       - key: SUPABASE_URL
@@ -25,4 +25,8 @@ services:
       - key: SUPABASE_STORAGE_BUCKET
         value: school-photos
       - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: BootstrapAdmin__Email
+        sync: false
+      - key: BootstrapAdmin__Password
         sync: false
