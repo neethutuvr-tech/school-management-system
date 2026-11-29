@@ -429,8 +429,20 @@ namespace SchoolManagement.Controllers
 
             await transaction.CommitAsync();
 
-            TempData["Success"] =
-                "Teacher login account created successfully!";
+            var confirmationToken = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(confirmationToken));
+            var confirmationUrl = Url.Action("ConfirmEmail", "Account", new { userId = user.Id, code = encodedToken }, Request.Scheme);
+            try
+            {
+                await _emailSender.SendAsync(user.Email!, "Confirm your school account email",
+                    $"<p>Confirm this teacher account email address:</p><p><a href=\"{HtmlEncoder.Default.Encode(confirmationUrl ?? string.Empty)}\">Confirm email</a></p>");
+                TempData["Success"] = "Teacher login account created. A confirmation link was sent to the teacher's email.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Teacher account confirmation email delivery failed.");
+                TempData["Success"] = "Teacher login account created, but confirmation email delivery is unavailable. Contact the school office.";
+            }
 
             return RedirectToAction(nameof(Index));
         }
