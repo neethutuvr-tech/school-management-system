@@ -152,7 +152,7 @@ if (persistKeysToPostgres)
         throw new InvalidOperationException("DATA_PROTECTION_CERTIFICATE_PFX_BASE64 is not valid base64.", ex);
     }
 
-    var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12FromBytes(
+    var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
         certificateBytes, certificatePassword,
         System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.EphemeralKeySet);
     if (!certificate.HasPrivateKey)
