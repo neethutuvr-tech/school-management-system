@@ -54,6 +54,8 @@ jobs:
           dotnet ef database update --project SchoolManagement.csproj --context PostgreSqlSchoolDbContext
 
       - name: Run automated test projects when present
+        env:
+          TEST_POSTGRES_CONNECTION: "Host=localhost;Port=5432;Database=schoolhouse_test;Username=schooltest;Password=schooltest;SSL Mode=Disable"
         shell: bash
         run: |
           {
