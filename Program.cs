@@ -163,26 +163,49 @@ using (var scope = app.Services.CreateScope())
             }
         }
 
-        // Create the first administrator only when an operator supplies both values
-        // through the host's secret settings. Nothing is seeded with a source password.
-        var email = app.Configuration["BootstrapAdmin:Email"];
+        // Reuse the configured account on every startup. Only a missing account
+        // requires a password; never log or include that password in an exception.
+        var email = app.Configuration["BootstrapAdmin:Email"]?.Trim();
         var password = app.Configuration["BootstrapAdmin:Password"];
-        if (!string.IsNullOrWhiteSpace(email) && !string.IsNullOrWhiteSpace(password))
+        if (!string.IsNullOrWhiteSpace(email))
         {
             var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var admin = await userManager.FindByEmailAsync(email);
             if (admin is null)
             {
+                if (string.IsNullOrWhiteSpace(password))
+                {
+                    app.Logger.LogError("Bootstrap admin account is missing and BootstrapAdmin:Password is not configured.");
+                    throw new InvalidOperationException("The bootstrap admin account is missing and cannot be created without its configured password.");
+                }
+
                 admin = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true };
                 var createResult = await userManager.CreateAsync(admin, password);
                 if (!createResult.Succeeded)
-                    throw new InvalidOperationException("The configured bootstrap admin could not be created. Check password requirements and logs.");
+                {
+                    var errorCodes = GetIdentityErrorCodes(createResult);
+                    app.Logger.LogError("Bootstrap admin creation failed. ASP.NET Identity error codes: {IdentityErrorCodes}", errorCodes);
+
+                    // A concurrent startup may have created the same account after
+                    // our initial lookup. Reuse it only when the configured email matches.
+                    admin = await userManager.FindByEmailAsync(email);
+                    if (admin is null)
+                        throw new InvalidOperationException("The configured bootstrap admin could not be created. Review Identity error codes in the application logs.");
+
+                    app.Logger.LogInformation("Reusing the matching bootstrap admin account found after a create conflict.");
+                }
             }
+            else
+                app.Logger.LogInformation("Reusing the existing bootstrap admin account.");
+
             if (!await userManager.IsInRoleAsync(admin, "Admin"))
             {
                 var roleResult = await userManager.AddToRoleAsync(admin, "Admin");
                 if (!roleResult.Succeeded)
-                    throw new InvalidOperationException("The configured bootstrap admin could not be assigned the Admin role.");
+                {
+                    app.Logger.LogError("Bootstrap admin role assignment failed. ASP.NET Identity error codes: {IdentityErrorCodes}", GetIdentityErrorCodes(roleResult));
+                    throw new InvalidOperationException("The configured bootstrap admin could not be assigned the Admin role. Review Identity error codes in the application logs.");
+                }
             }
         }
     }
@@ -237,3 +260,13 @@ app.MapControllerRoute(
     .WithStaticAssets();
 
 app.Run();
+
+static string GetIdentityErrorCodes(IdentityResult result)
+{
+    var errorCodes = string.Join(", ", result.Errors
+        .Select(error => error.Code)
+        .Where(code => !string.IsNullOrWhiteSpace(code))
+        .Distinct(StringComparer.Ordinal));
+
+    return string.IsNullOrWhiteSpace(errorCodes) ? "Unknown" : errorCodes;
+}
