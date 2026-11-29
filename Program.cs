@@ -13,12 +13,31 @@ var builder = WebApplication.CreateBuilder(args);
 var databaseProvider = builder.Configuration["Database:Provider"] ?? "SqlServer";
 var usePostgreSql = databaseProvider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase)
     || databaseProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase);
+var isRenderProduction = builder.Environment.IsProduction()
+    && !string.IsNullOrWhiteSpace(builder.Configuration["RENDER_EXTERNAL_URL"]);
+string? databaseHost = null;
+
+if (isRenderProduction && !usePostgreSql)
+    throw new InvalidOperationException("Render production must select Database__Provider=PostgreSql.");
 
 if (usePostgreSql)
 {
-    var connectionString = builder.Configuration.GetConnectionString("PostgreSql");
+    // Render production deliberately reads the environment variable directly.
+    // This prevents a checked-in JSON value or fallback from selecting the
+    // Supabase direct database endpoint.
+    var connectionString = isRenderProduction
+        ? Environment.GetEnvironmentVariable("ConnectionStrings__PostgreSql")
+        : builder.Configuration.GetConnectionString("PostgreSql");
     if (string.IsNullOrWhiteSpace(connectionString))
-        throw new InvalidOperationException("Set ConnectionStrings__PostgreSql in the hosting environment.");
+        throw new InvalidOperationException("Set the Render environment variable ConnectionStrings__PostgreSql.");
+
+    var parsedPostgresConnection = new NpgsqlConnectionStringBuilder(connectionString);
+    databaseHost = parsedPostgresConnection.Host;
+    if (isRenderProduction &&
+        (!databaseHost.Equals("aws-1-ap-south-1.pooler.supabase.com", StringComparison.OrdinalIgnoreCase)
+         || parsedPostgresConnection.Port != 5432))
+        throw new InvalidOperationException(
+            "Render production PostgreSQL must use aws-1-ap-south-1.pooler.supabase.com:5432 via ConnectionStrings__PostgreSql.");
 
     // Supabase's free shared session pooler is IPv4-compatible and supports the
     // persistent EF Core connection pool used by this web service.
@@ -71,6 +90,8 @@ else
     if (string.IsNullOrWhiteSpace(connectionString))
         throw new InvalidOperationException("Set ConnectionStrings__DefaultConnection for SQL Server or Database__Provider=PostgreSql with ConnectionStrings__PostgreSql.");
 
+    var sqlConnection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connectionString);
+    databaseHost = sqlConnection.DataSource;
     builder.Services.AddDbContext<SchoolDbContext>(options => options.UseSqlServer(connectionString));
 }
 
@@ -148,6 +169,10 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+app.Logger.LogInformation(
+    "Database provider selected: {DatabaseProvider}; host: {DatabaseHost}",
+    usePostgreSql ? "PostgreSQL" : "SQL Server",
+    databaseHost ?? "not-configured");
 
 using (var scope = app.Services.CreateScope())
 {
@@ -265,12 +290,14 @@ app.MapGet("/health", async (SchoolDbContext db, CancellationToken ct) =>
 {
     try
     {
-        return await db.Database.CanConnectAsync(ct)
-            ? Results.Ok(new { status = "ok" })
-            : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        // Execute a real EF Core query through the same DbContext registration
+        // used by Identity, registration, login, and MVC controllers.
+        await db.Database.SqlQueryRaw<int>("SELECT 1 AS Value").SingleAsync(ct);
+        return Results.Ok(new { status = "ok" });
     }
     catch
     {
+        // Keep provider details and connection failures out of the public response.
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 }).AllowAnonymous();
