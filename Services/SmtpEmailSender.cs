@@ -1,49 +1,62 @@
-using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.WebUtilities;
 using System.Net.Mail;
-using Microsoft.Extensions.Options;
 
 namespace SchoolManagement.Services;
 
-public sealed class SmtpEmailOptions
+/// <summary>
+/// Sends account messages through Resend's HTTPS API. No API key or sender
+/// identity is embedded in source; both are supplied by deployment configuration.
+/// </summary>
+public sealed class ResendEmailSender(
+    HttpClient httpClient,
+    IConfiguration configuration,
+    ILogger<ResendEmailSender> logger) : IEmailSender
 {
-    public string Host { get; set; } = string.Empty;
-    public int Port { get; set; } = 587;
-    public string UserName { get; set; } = string.Empty;
-    public string Password { get; set; } = string.Empty;
-    public string FromAddress { get; set; } = string.Empty;
-    public string FromName { get; set; } = "School Management";
-    public bool EnableSsl { get; set; } = true;
-}
+    private const string Endpoint = "https://api.resend.com/emails";
 
-public sealed class SmtpEmailSender(IOptions<SmtpEmailOptions> options, ILogger<SmtpEmailSender> logger) : IEmailSender
-{
-    public async Task SendAsync(string recipient, string subject, string htmlBody, CancellationToken cancellationToken = default)
+    public async Task SendAsync(
+        string recipient,
+        string subject,
+        string htmlBody,
+        CancellationToken cancellationToken = default)
     {
-        var settings = options.Value;
-        if (string.IsNullOrWhiteSpace(settings.Host) || string.IsNullOrWhiteSpace(settings.FromAddress))
-            throw new InvalidOperationException("Email delivery is not configured. Set EMAIL_SMTP_HOST and EMAIL_FROM_ADDRESS.");
-        if (settings.Port is < 1 or > 65535 || !settings.EnableSsl)
-            throw new InvalidOperationException("SMTP must use a valid port and TLS. EMAIL_SMTP_ENABLE_SSL must be true.");
+        var apiKey = configuration["RESEND_API_KEY"];
+        var fromAddress = configuration["EMAIL_FROM_ADDRESS"];
+        var fromName = configuration["EMAIL_FROM_NAME"] ?? "School Management";
 
-        using var message = new MailMessage
-        {
-            From = new MailAddress(settings.FromAddress, settings.FromName),
-            Subject = subject,
-            Body = htmlBody,
-            IsBodyHtml = true
-        };
-        message.To.Add(new MailAddress(recipient));
-        using var client = new SmtpClient(settings.Host, settings.Port)
-        {
-            EnableSsl = settings.EnableSsl,
-            DeliveryMethod = SmtpDeliveryMethod.Network,
-            UseDefaultCredentials = false
-        };
-        if (!string.IsNullOrWhiteSpace(settings.UserName))
-            client.Credentials = new NetworkCredential(settings.UserName, settings.Password);
+        if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(fromAddress))
+            throw new InvalidOperationException(
+                "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM_ADDRESS in the hosting secret settings.");
 
-        cancellationToken.ThrowIfCancellationRequested();
-        await client.SendMailAsync(message, cancellationToken);
-        logger.LogInformation("Account email sent to recipient domain {RecipientDomain}.", recipient.Split('@').LastOrDefault());
+        // Validate addresses before sending; never log the key, body, or token URL.
+        var sender = new MailAddress(fromAddress, fromName);
+        var destination = new MailAddress(recipient);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        request.Content = JsonContent.Create(new
+        {
+            from = sender.ToString(),
+            to = new[] { destination.Address },
+            subject,
+            html = htmlBody
+        });
+
+        using var response = await httpClient.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            logger.LogError("Resend email request failed with HTTP status {StatusCode}.",
+                (int)response.StatusCode);
+            throw new InvalidOperationException(
+                $"Email provider rejected the message (HTTP {(int)response.StatusCode}). Check Resend configuration and sender verification.");
+        }
+
+        logger.LogInformation("Account email accepted by Resend for recipient domain {RecipientDomain}.",
+            destination.Host);
     }
 }
