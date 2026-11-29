@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -130,6 +131,27 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
+
+
+builder.Services.AddDataProtection().SetApplicationName("SchoolManagement");
+var dataProtectionPath = builder.Configuration["ASPNETCORE_DATA_PROTECTION_KEYS_PATH"];
+if (!string.IsNullOrWhiteSpace(dataProtectionPath))
+{
+    Directory.CreateDirectory(dataProtectionPath);
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath))
+        .SetApplicationName("SchoolManagement");
+}
+builder.Services.Configure<SmtpEmailOptions>(options =>
+{
+    options.Host = builder.Configuration["EMAIL_SMTP_HOST"] ?? string.Empty;
+    options.Port = builder.Configuration.GetValue<int?>("EMAIL_SMTP_PORT") ?? 587;
+    options.UserName = builder.Configuration["EMAIL_SMTP_USERNAME"] ?? string.Empty;
+    options.Password = builder.Configuration["EMAIL_SMTP_PASSWORD"] ?? string.Empty;
+    options.FromAddress = builder.Configuration["EMAIL_FROM_ADDRESS"] ?? string.Empty;
+    options.FromName = builder.Configuration["EMAIL_FROM_NAME"] ?? "School Management";
+    options.EnableSsl = builder.Configuration.GetValue<bool?>("EMAIL_SMTP_ENABLE_SSL") ?? true;
+});
+builder.Services.AddTransient<IEmailSender, SmtpEmailSender>();
 
 builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
