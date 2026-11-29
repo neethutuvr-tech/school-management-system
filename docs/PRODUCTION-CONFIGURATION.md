@@ -39,3 +39,15 @@ The bucket must exist and the key must have the required object permissions. Nev
 ## Database migrations
 
 Do not run `EnsureCreated`, database reset, or destructive migrations in production. Compare the deployed model's generated migration SQL and `__EFMigrationsHistory` with a read-only database inspection before applying reviewed migrations. Production migration application is a separately approved operation with a backup and rollback plan.
+
+## Health endpoints
+
+- `/health/live` reports that the ASP.NET process is running; it does not contact PostgreSQL.
+- `/health/ready` runs `SELECT 1` through the configured EF Core provider and returns HTTP 503 if the database is unavailable.
+- `/health` remains the Render readiness endpoint and performs the same database connectivity check.
+
+A successful readiness response proves connectivity for a trivial query, not that every migration or CRUD workflow is correct.
+
+## PostgreSQL migration verification
+
+The application intentionally does not apply migrations automatically at startup. Before applying any migration, inspect `__EFMigrationsHistory` read-only and compare it with the PostgreSQL migration set under `Migrations/PostgreSql`. The current environment does not include an approved read-only Supabase SQL connection for this audit; do not infer migration status from a healthy `SELECT 1`.
