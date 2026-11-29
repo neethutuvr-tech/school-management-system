@@ -44,7 +44,7 @@ if (usePostgreSql)
     // persistent EF Core connection pool used by this web service.
     var postgresOptions = new NpgsqlConnectionStringBuilder(connectionString)
     {
-        SslMode = SslMode.VerifyFull,
+        SslMode = isRenderProduction ? SslMode.VerifyFull : parsedPostgresConnection.SslMode,
         // Supabase password authentication uses TLS; do not probe for optional
         // Kerberos/GSS libraries that are not part of the slim ASP.NET runtime.
         // This does not weaken TLS or certificate validation.
@@ -133,25 +133,47 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 
-builder.Services.AddDataProtection().SetApplicationName("SchoolManagement");
-var dataProtectionPath = builder.Configuration["ASPNETCORE_DATA_PROTECTION_KEYS_PATH"];
-if (!string.IsNullOrWhiteSpace(dataProtectionPath))
+var dataProtectionBuilder = builder.Services.AddDataProtection()
+    .SetApplicationName("SchoolManagement");
+var persistKeysToPostgres = usePostgreSql &&
+    builder.Configuration.GetValue<bool>("DATA_PROTECTION_PERSIST_TO_POSTGRES");
+if (persistKeysToPostgres)
 {
-    Directory.CreateDirectory(dataProtectionPath);
-    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath))
-        .SetApplicationName("SchoolManagement");
+    var certificateBase64 = builder.Configuration["DATA_PROTECTION_CERTIFICATE_PFX_BASE64"];
+    var certificatePassword = builder.Configuration["DATA_PROTECTION_CERTIFICATE_PASSWORD"];
+    if (string.IsNullOrWhiteSpace(certificateBase64) || string.IsNullOrWhiteSpace(certificatePassword))
+        throw new InvalidOperationException(
+            "PostgreSQL Data Protection requires DATA_PROTECTION_CERTIFICATE_PFX_BASE64 and DATA_PROTECTION_CERTIFICATE_PASSWORD.");
+
+    byte[] certificateBytes;
+    try { certificateBytes = Convert.FromBase64String(certificateBase64); }
+    catch (FormatException ex)
+    {
+        throw new InvalidOperationException("DATA_PROTECTION_CERTIFICATE_PFX_BASE64 is not valid base64.", ex);
+    }
+
+    var certificate = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(
+        certificateBytes, certificatePassword,
+        System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.EphemeralKeySet);
+    if (!certificate.HasPrivateKey)
+        throw new InvalidOperationException("The Data Protection certificate must include its private key.");
+
+    builder.Services.AddSingleton(certificate);
+    dataProtectionBuilder
+        .PersistKeysToDbContext<PostgreSqlSchoolDbContext>()
+        .ProtectKeysWithCertificate(certificate);
 }
-builder.Services.Configure<SmtpEmailOptions>(options =>
+else
 {
-    options.Host = builder.Configuration["EMAIL_SMTP_HOST"] ?? string.Empty;
-    options.Port = builder.Configuration.GetValue<int?>("EMAIL_SMTP_PORT") ?? 587;
-    options.UserName = builder.Configuration["EMAIL_SMTP_USERNAME"] ?? string.Empty;
-    options.Password = builder.Configuration["EMAIL_SMTP_PASSWORD"] ?? string.Empty;
-    options.FromAddress = builder.Configuration["EMAIL_FROM_ADDRESS"] ?? string.Empty;
-    options.FromName = builder.Configuration["EMAIL_FROM_NAME"] ?? "School Management";
-    options.EnableSsl = builder.Configuration.GetValue<bool?>("EMAIL_SMTP_ENABLE_SSL") ?? true;
-});
-builder.Services.AddTransient<IEmailSender, SmtpEmailSender>();
+    var dataProtectionPath = builder.Configuration["ASPNETCORE_DATA_PROTECTION_KEYS_PATH"];
+    if (!string.IsNullOrWhiteSpace(dataProtectionPath))
+    {
+        Directory.CreateDirectory(dataProtectionPath);
+        dataProtectionBuilder.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath));
+    }
+}
+builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>(client =>
+    client.Timeout = TimeSpan.FromSeconds(20));
 
 builder.Services.AddAuthorization();
 builder.Services.AddEndpointsApiExplorer();
@@ -321,7 +343,7 @@ static async Task<IResult> CheckDatabaseHealth(SchoolDbContext db, CancellationT
     {
         // Readiness executes a real query through the same DbContext registration
         // used by Identity and the MVC controllers.
-        await db.Database.SqlQueryRaw<int>("SELECT 1 AS Value").SingleAsync(ct);
+        await db.Database.SqlQueryRaw<int>("SELECT 1 AS \"Value\"").SingleAsync(ct);
         return Results.Ok(new { status = "ready", database = "reachable" });
     }
     catch
@@ -349,3 +371,5 @@ static string GetIdentityErrorCodes(IdentityResult result)
 
     return string.IsNullOrWhiteSpace(errorCodes) ? "Unknown" : errorCodes;
 }
+
+public partial class Program { }

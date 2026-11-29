@@ -115,11 +115,13 @@ namespace SchoolManagement.Controllers
             if (user is not null && user.TeacherId is int teacherId &&
                 !await _context.Teachers.AnyAsync(t => t.TeacherId == teacherId && t.IsActive)) user = null;
 
-            var result = user is null ? Microsoft.AspNetCore.Identity.SignInResult.Failed : await _signInManager.PasswordSignInAsync(
-                user.UserName!,
-                model.Password,
-                model.RememberMe,
-                lockoutOnFailure: true);
+            var result = user is null || (user.EmailConfirmationRequired && !user.EmailConfirmed)
+                ? Microsoft.AspNetCore.Identity.SignInResult.Failed
+                : await _signInManager.PasswordSignInAsync(
+                    user.UserName!,
+                    model.Password,
+                    model.RememberMe,
+                    lockoutOnFailure: true);
 
             if (result.Succeeded)
             {
@@ -209,6 +211,16 @@ namespace SchoolManagement.Controllers
             {
                 var token = System.Text.Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(code));
                 var result = await _userManager.ConfirmEmailAsync(user, token);
+                if (result.Succeeded && user.EmailConfirmationRequired)
+                {
+                    user.EmailConfirmationRequired = false;
+                    var update = await _userManager.UpdateAsync(user);
+                    if (!update.Succeeded)
+                    {
+                        _logger.LogError("Email was confirmed but confirmation-policy state could not be updated for user {UserId}.", user.Id);
+                        return View("ConfirmEmail", false);
+                    }
+                }
                 return View("ConfirmEmail", result.Succeeded);
             }
             catch (FormatException) { return View("ConfirmEmail", false); }

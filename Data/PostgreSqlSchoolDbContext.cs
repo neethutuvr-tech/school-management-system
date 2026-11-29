@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using SchoolManagement.Models;
 
 namespace SchoolManagement.Data;
@@ -8,11 +9,14 @@ namespace SchoolManagement.Data;
 /// stay available for the SQL Server branch; this context gets its own migration set.
 /// </summary>
 public sealed class PostgreSqlSchoolDbContext(DbContextOptions<PostgreSqlSchoolDbContext> options)
-    : SchoolDbContext(options)
+    : SchoolDbContext(options), IDataProtectionKeyContext
 {
+    public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<DataProtectionKey>().ToTable("DataProtectionKeys", "public");
 
         // The legacy SQL Server entities explicitly use dbo. PostgreSQL deployments
         // keep the same table names and relationships in the standard public schema.

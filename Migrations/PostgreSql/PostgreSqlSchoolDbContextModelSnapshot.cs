@@ -184,6 +184,25 @@ namespace SchoolManagement.Migrations.PostgreSql
                     b.ToTable("AcademicYears");
                 });
 
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys", "public");
+                });
+
             modelBuilder.Entity("SchoolManagement.Models.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
@@ -201,6 +220,9 @@ namespace SchoolManagement.Migrations.PostgreSql
                         .HasColumnType("character varying(256)");
 
                     b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("EmailConfirmationRequired")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("LockoutEnabled")

@@ -96,7 +96,8 @@ public sealed class StudentRegistrationService(
                 UserName = username,
                 Email = email,
                 StudentId = student.StudentId,
-                EmailConfirmed = false
+                EmailConfirmed = false,
+                EmailConfirmationRequired = true
             };
 
             var create = await userManager.CreateAsync(user, input.Password);
