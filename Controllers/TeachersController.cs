@@ -390,7 +390,8 @@ namespace SchoolManagement.Controllers
                 UserName = teacher.Email,
                 Email = teacher.Email,
                 TeacherId = teacher.TeacherId,
-                EmailConfirmed = false
+                EmailConfirmed = false,
+                EmailConfirmationRequired = true
             };
 
             await using var transaction = await _context.Database.BeginTransactionAsync();
