@@ -14,7 +14,7 @@ var databaseProvider = builder.Configuration["Database:Provider"] ?? "SqlServer"
 var usePostgreSql = databaseProvider.Equals("PostgreSql", StringComparison.OrdinalIgnoreCase)
     || databaseProvider.Equals("PostgreSQL", StringComparison.OrdinalIgnoreCase);
 var isRenderProduction = builder.Environment.IsProduction()
-    && !string.IsNullOrWhiteSpace(builder.Configuration["RENDER_EXTERNAL_URL"]);
+    && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RENDER_SERVICE_ID"));
 string? databaseHost = null;
 
 if (isRenderProduction && !usePostgreSql)
