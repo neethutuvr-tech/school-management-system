@@ -9,3 +9,34 @@ dotnet test tests/SchoolManagement.Tests/SchoolManagement.Tests.csproj --configu
 ```
 
 The current test project covers EF Core model-level uniqueness and delete behavior plus profile-photo validation. SQLite is used only for isolated test metadata; it is not a substitute for PostgreSQL integration testing. Authentication/controller integration tests and Supabase/PostgreSQL tests remain outstanding until isolated test configuration and credentials are provided.
+
+## Separate disposable PostgreSQL test database
+
+Never point tests at the Render/Supabase production connection string. Use a disposable local PostgreSQL instance (no volume) or an isolated CI PostgreSQL service. Example with Docker:
+
+```powershell
+docker run --rm --name schoolhouse-pg-test `
+  -e POSTGRES_USER=schooltest `
+  -e POSTGRES_PASSWORD=local-only-test-password `
+  -e POSTGRES_DB=schoolhouse_test `
+  -p 55432:5432 postgres:16
+```
+
+In a second terminal, set the local-only variables for the app:
+
+```powershell
+$env:Database__Provider = "PostgreSql"
+$env:ConnectionStrings__PostgreSql = "Host=localhost;Port=55432;Database=schoolhouse_test;Username=schooltest;Password=local-only-test-password;SSL Mode=Disable"
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet ef database update --project SchoolManagement.csproj --context PostgreSqlSchoolDbContext
+```
+
+The connection string above is for a disposable local container only. Do not copy it into Render, do not use the production Supabase host, and do not use `EnsureDeleted` or database reset against any shared database. Stop the container with Ctrl+C in its first terminal; `--rm` discards the database when the container exits.
+
+**Current verification limit:** the repository's current automated suite is primarily isolated unit/model tests. A full `WebApplicationFactory` HTTP suite covering auth, role enforcement, CRUD, marks, exams, attendance and cross-account data isolation has not yet been implemented or run. The PostgreSQL container instructions prepare a safe target, but do not imply that those end-to-end tests already exist.
+
+## Supabase Storage test isolation
+
+Create a separate private bucket named `school-photos-test` in a non-production Supabase project. Apply the same JPEG/PNG/WebP MIME allow-list and 4 MB maximum as the app. For a local-only test process, configure `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET=school-photos-test`, and `SUPABASE_SERVICE_ROLE_KEY` in environment variables or a local secret store. Use only generated synthetic images with non-person content. Test upload, authenticated download, rejection of anonymous/unauthorized access, invalid MIME/signature and over-limit files. Delete only the synthetic objects created by the test after assertions pass. Never point these tests at the production bucket.
+
+**Current verification limit:** live Supabase Storage upload/download and authorization tests require the dedicated test bucket and a test service-role credential; they have not been run. Do not share the service-role key in chat or source control.
