@@ -2,6 +2,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SchoolManagement.Data;
@@ -17,13 +19,17 @@ namespace SchoolManagement.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly SchoolDbContext _context;
         private readonly StudentRegistrationService _studentRegistration;
+        private readonly IEmailSender _emailSender;
+        private readonly ILogger<AccountController> _logger;
 
-        public AccountController(SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager, SchoolDbContext context, StudentRegistrationService studentRegistration)
+        public AccountController(SignInManager<ApplicationUser> signInManager, UserManager<ApplicationUser> userManager, SchoolDbContext context, StudentRegistrationService studentRegistration, IEmailSender emailSender, ILogger<AccountController> logger)
         {
             _signInManager = signInManager;
             _userManager = userManager;
             _context = context;
             _studentRegistration = studentRegistration;
+            _emailSender = emailSender;
+            _logger = logger;
         }
 
         [AllowAnonymous]
